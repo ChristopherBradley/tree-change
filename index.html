@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tree gain and loss explorer</title>
+<meta name="description" content="Every mapped patch of farmland tree gain and loss across Australia, 2017-2025, with the high-resolution imagery captures at each one.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="xpage">
+<header id="top" class="top"></header>
+<div class="xwrap">
+  <div class="xmap"><div id="map" role="region" aria-label="Map of tree gain and loss groups"></div>
+    <div class="legend" id="legend"></div>
+    <div class="basesel" id="basesel"></div></div>
+  <aside class="xside" id="xside">
+    <details class="xfilt" id="xfilt" open><summary>Filters <span id="fcount" class="muted"></span></summary>
+      <div class="fgrid">
+        <fieldset class="fdir"><legend>Change</legend>
+          <label class="chk"><input type="checkbox" data-dir="-1" checked> <span class="dot loss"></span> Loss</label>
+          <label class="chk"><input type="checkbox" data-dir="1" checked> <span class="dot gain"></span> Gain</label></fieldset>
+        <fieldset class="ftype" id="ftype"><legend>Tree group type <button type="button" class="linkish" id="typeall">all</button> <button type="button" class="linkish" id="typenone">none</button></legend></fieldset>
+        <label>Size at least <select id="fmin"></select></label>
+        <label>Size at most <select id="fmax"></select></label>
+        <label>Cover change at least <output id="fdcv"></output><input type="range" id="fdc" min="20" max="70" step="5" value="20"></label>
+        <label>Confidence at least <output id="fpv"></output><input type="range" id="fp" min="0" max="90" step="5" value="0"></label>
+      </div>
+      <p class="hint">Confidence is the chance that repeat lidar would confirm the change (see <a href="#about" id="aboutlink">how it is made</a>).</p>
+    </details>
+    <div class="qbar"><button type="button" id="qview">Review groups in view</button><button type="button" id="qany">Random group anywhere</button>
+      <span id="qpos" class="muted"></span></div>
+    <section id="xdetail" class="xdetail" aria-live="polite"></section>
+  </aside>
+</div>
+<div id="lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-label="Imagery capture">
+  <div class="lbwrap"><canvas id="lbcanvas"></canvas><div class="lbcap" id="lbcap"></div>
+    <div class="lbnav"><button type="button" id="lbprev" aria-label="Earlier capture">←</button><button type="button" id="lbnext" aria-label="Later capture">→</button>
+      <button type="button" id="lbmap">Show on the map</button><button type="button" id="lbclose">Close ✕</button></div></div>
+</div>
+<div id="about" class="about" hidden role="dialog" aria-modal="true" aria-labelledby="abouth"><div class="aboutbody" id="aboutbody"></div></div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/pmtiles@3.2.1/dist/pmtiles.js"></script>
+<script src="data/config.js"></script>
+<script src="common.js"></script>
+<script src="imagery.js"></script>
+<script src="explore.js"></script>
+</body>
+</html>

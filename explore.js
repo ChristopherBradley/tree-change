@@ -246,7 +246,7 @@
   // the previous and next group underneath. The side panel is the same with the imagery shown or folded away (Esc or
   // "Map"): the group, its cover and height series, the verdict form and the links.
   let cur = null, info = null, caps = [], token = 0, noteDirty = false, tile = 200;
-  const rv = $('rv'), grid = $('caps');
+  const rv = $('rv'), grid = $('caps'), cstrip = $('rvcover');
   const gsid = p => `${BLOCKS[p.b]}:${p.o}`;
   // feedback goes under the set and id of what is open: 'groups' and the group, or the site set and the site's id
   const fbSet = p => p.kind === 's' ? p.set : p.kind === 'd' ? 'drawn' : SET;
@@ -285,7 +285,7 @@
     const my = ++token;
     cur = {kind: 's', set: p.set, i: +p.i}; info = null; caps = [];
     setSel(cur);
-    grid.innerHTML = '';
+    grid.innerHTML = ''; coverReset();
     side.innerHTML = '<p class="muted">Loading…</p>';
     showPos();
     if (opt.overlay !== false) showRv(true); else $('rvshow').hidden = false;
@@ -316,7 +316,7 @@
     setSel(p);
     history.replaceState(null, '', `#g=${gsid(p)}/${[p.d, p.k, p.s, p.t, p.a, p.dc, p.p].join(',')}`);
     side.innerHTML = head(p) + '<p class="muted">Loading…</p>';
-    grid.innerHTML = '';
+    grid.innerHTML = ''; coverReset();
     $('stripstat').textContent = 'finding imagery captures…';
     showPos();
     if (opt.overlay !== false) showRv(true); else $('rvshow').hidden = false;
@@ -390,6 +390,7 @@
     wireForm();
   }
   function drawCharts() {
+    coverCaptions();
     const el = $('charts'); if (!el || !info) return;
     const marks = caps.filter(c => !c.hidden && !c.dup && !c.wait && c.dated !== false).map(c => ({date: c.date, kind: c.src}));
     el.innerHTML = seriesSVG(info.c, {label: 'Mapped cover', unit: '%', max: 100, color: 'var(--cover)', marks, change: info.y}) +
@@ -412,6 +413,7 @@
   const slotSize = n => sizeFor(Math.max(SLOTS, n || 0));
   // the pictures sit at the top of the map, the gap above them as wide as the gaps at the sides where there is room
   function fit() {
+    if (!cstrip.hidden) cstrip.style.setProperty('--cs', coverSize() + 'px');   // the cover strip first: it takes height from the grid
     const n = caps.filter(c => !c.dup && (!c.wait || !c.live)).length, {size, cols} = slotSize(n);
     grid.style.gridTemplateColumns = `repeat(${cols}, ${size}px)`;
     const rows = Math.ceil(Math.max(SLOTS, n) / cols), gw = cols * size + (cols - 1) * 6, gh = rows * size + (rows - 1) * 6;
@@ -426,10 +428,84 @@
     const {size, cols} = slotSize(SLOTS), rows = Math.ceil(SLOTS / cols), gh = rows * size + (rows - 1) * 6;
     const side = (grid.clientWidth - (cols * size + (cols - 1) * 6)) / 2;
     const top = Math.max(10, Math.min(side, grid.clientHeight - gh - 10)) + gh + 24;
-    const nav = rv.querySelector('.rvnav').offsetHeight + 16, band = rv.clientHeight - nav - top;
+    const nav = rv.querySelector('.rvnav').offsetHeight + (cstrip.hidden ? 0 : cstrip.offsetHeight + 16) + 16, band = rv.clientHeight - nav - top;
     return band >= 140 ? {top, bottom: nav, left: 60, right: 60} : 120;
   }
   addEventListener('resize', () => { if (!rv.hidden) fit(); });
+  // ---------------------------------------------------------------- the mapped cover and height strip (local server only)
+  // Once a group's pictures are drawn, two rows of squares above the bottom bar fill in, one square per year 2017-2025:
+  // the mapped tree cover, and under it the mapped canopy height, over the same square view as the pictures (serve.py
+  // /api/cover, from the yearly national maps), so the lines in the charts can be traced back to the maps. The empty
+  // rows are laid out when a group opens, so the pictures keep their size.
+  const CYEARS = [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025];
+  let coverOff = false;                              // serve.py without rasterio: no strip for the rest of the visit
+  const COVER_TITLE = cstrip.title;
+  const coverSize = () => Math.max(30, Math.min(84, Math.floor(((rv.clientWidth || innerWidth) - 40 - 9 * 6 - 64) / 9),
+    Math.floor((rv.clientHeight || innerHeight) * 0.09)));
+  const fmtH = v => v == null ? '' : `${v < 10 ? Math.round(v * 10) / 10 : Math.round(v)} m`;
+  function coverReset() {
+    const on = !coverOff && FB.state().server;
+    cstrip.hidden = !on;
+    if (!on) return;
+    cstrip.classList.remove('none'); cstrip.title = COVER_TITLE;
+    if (!rv.hidden) cstrip.style.setProperty('--cs', coverSize() + 'px');
+    const row = (l, top, leg) => `<div class="crow" data-l="${l}">` +
+      CYEARS.map((y, i) => `<figure data-i="${i}">${top ? `<b class="cyear">${y}</b>` : ''}<canvas width="1" height="1"></canvas><figcaption><span></span></figcaption></figure>`).join('') +
+      `<figure class="cleg">${top ? '<b class="cyear"></b>' : ''}<div class="cbar"></div><div class="cticks">${leg[0].map(([t, at]) => `<span style="bottom:${at * 100}%">${t}</span>`).join('')}</div><figcaption>${leg[1]}</figcaption></figure></div>`;
+    const logH = m => Math.log1p(m) / Math.log(31);      // as serve.py colours height
+    cstrip.innerHTML = row('c', true, [[['100 %', 1], ['50 %', .5], ['0 %', 0]], 'mapped cover']) +
+      row('h', false, [[30, 10, 3, 1, 0].map(m => [`${m} m`, logH(m)]), 'mapped height']);
+  }
+  // the mean cover and height inside the outline under each year, as in the charts (drawn areas get theirs later)
+  function coverCaptions() {
+    if (cstrip.hidden || !info) return;
+    for (const [l, vals, fmt, what] of [['c', info.c, v => v == null ? '' : `${Math.round(v)} %`, 'cover'], ['h', info.h, fmtH, 'height']]) {
+      cstrip.querySelectorAll(`.crow[data-l="${l}"] figure[data-i]`).forEach((f, i) => {
+        const v = vals && vals[i], t = fmt(v);
+        f.querySelector('span').textContent = t;
+        f.title = `${CYEARS[i]}: mapped ${what} ${t || 'not known'}${l === 'h' ? ' (mean of every cell)' : ''} inside the outline`;
+      });
+    }
+  }
+  async function coverFill(my) {
+    if (coverOff || !FB.state().server || !info) return;
+    if (!info.rings.length) { cstrip.hidden = true; return; }
+    if (cstrip.hidden) { coverReset(); tile = fit(); }   // opened before the page had found the server
+    const box = IMG.mercBox(info.rings);
+    let r;
+    try {                                            // read-only, so serve.py asks no key for it
+      const q = await fetch('api/cover?box=' + box.map(v => Math.round(v)).join(','), {cache: 'no-store'});
+      r = q.status === 501 ? {off: true} : await q.json();
+    } catch (e) { r = {error: String(e.message || e)}; }
+    if (my !== token) return;
+    if (r.off) { coverOff = true; cstrip.hidden = true; tile = fit(); return; }
+    coverCaptions();
+    if (r.error || !r.png) {
+      cstrip.classList.add('none');
+      cstrip.title = `No mapped cover here: ${r.error || 'no map'}`;
+      cstrip.insertAdjacentHTML('beforeend', `<p class="cmsg">${esc(/no map/i.test(r.error || 'no map') ? 'No mapped cover or height here.' : `No mapped cover here (${r.error}).`)}</p>`);
+      return;
+    }
+    const load = b64 => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = 'data:image/png;base64,' + b64; });
+    const [ic, ih] = await Promise.all([load(r.png), r.hpng ? load(r.hpng) : null]);
+    if (my !== token || !ic) return;
+    const px = Math.round((parseFloat(cstrip.style.getPropertyValue('--cs')) || 72) * (devicePixelRatio || 1));
+    const paint = (cv, im, i, white) => {
+      const ctx = cv.getContext('2d');
+      cv.width = cv.height = px;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(im, i * r.n, 0, r.n, r.n, 0, 0, px, px);
+      IMG.outlineMerc(ctx, info.rings, box, px, px, devicePixelRatio || 1, white ? '#fff' : null);
+    };
+    const fc = cstrip.querySelectorAll('.crow[data-l="c"] figure[data-i]'), fh = cstrip.querySelectorAll('.crow[data-l="h"] figure[data-i]');
+    for (let i = 0; i < r.years.length && i < fc.length; i++) {       // one year after another, oldest first
+      paint(fc[i].querySelector('canvas'), ic, i);
+      if (ih && fh[i]) paint(fh[i].querySelector('canvas'), ih, i, true);
+      await new Promise(res => setTimeout(res, 50));
+      if (my !== token) return;
+    }
+    coverCaptions();
+  }
   const capCaption = c => `${c.dated === false ? 'release ' : ''}${c.date}`;
   // Wayback captures and dates for one group, worked out ahead of time per block (groups/caps/<block>.json);
   // null when the block or group has no list yet, and the page then finds them live
@@ -471,7 +547,7 @@
     // the capture date; one whose picture matches a picture already shown is a repeat of that capture and never shows.
     caps = wb.concat(IMG.act(info.lon, info.lat)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0)
       .map(c => Object.assign({}, c, {base: c, hidden: false, done: false, wait: true, dup: false, live: c.dated === false}));
-    if (!caps.length) { $('stripstat').textContent = 'no captures found here'; return; }
+    if (!caps.length) { $('stripstat').textContent = 'no captures found here'; coverFill(my); return; }
     grid.innerHTML = caps.map((c, i) => `<figure class="cap wait" data-i="${i}"><button type="button" class="capbtn" data-i="${i}" aria-label="Enlarge ${esc(c.credit)} ${esc(c.date)}">
       <canvas width="10" height="10"></canvas></button></figure>`).join('');
     const figs = [...grid.querySelectorAll('.cap')];
@@ -529,6 +605,7 @@
     await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
     if (my !== token) return;
     stat(); drawCharts();
+    coverFill(my);
     prefetch(my);
   }
   // load the next group in the queue in the background, so it shows at once
@@ -738,7 +815,7 @@
       hLabel: 'Mapped height, mean of every cell', stats: 'loading'};
     setSel(cur); showDrawn(ring);
     history.replaceState(null, '', `#d=${encodeURIComponent(cur.id)}`);
-    grid.innerHTML = '';
+    grid.innerHTML = ''; coverReset();
     $('stripstat').textContent = 'finding imagery captures…';
     showPos();
     if (opt.overlay !== false) showRv(true); else $('rvshow').hidden = false;

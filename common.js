@@ -127,8 +127,8 @@ function spark(c, w, h) {
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 const CONTACT = 'christopher.bradley@anu.edu.au';
 const FB = (() => {
-  const KEY = 'tce-feedback-v1', PEND = 'tce-feedback-pending-v1', NAME = 'tce-reviewer', SKEY = 'tce-server-key';
-  let recs = {}, pending = {}, sent = {}, server = false, serverKey = '', listeners = [], status = 'local', lastErr = '';
+  const KEY = 'tce-feedback-v1', PEND = 'tce-feedback-pending-v1', NAME = 'tce-reviewer';
+  let recs = {}, pending = {}, sent = {}, server = false, listeners = [], status = 'local', lastErr = '';
   const ls = {
     get(k, dflt) { try { const v = localStorage.getItem(k); return v == null ? dflt : JSON.parse(v); } catch (e) { return dflt; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
@@ -163,10 +163,7 @@ const FB = (() => {
     return n;
   }
   async function api(path, opts) {
-    const o = Object.assign({cache: 'no-store'}, opts || {});
-    o.headers = Object.assign({'X-Feedback-Key': serverKey}, o.headers || {});
-    const r = await fetch(path, o);
-    if (r.status === 403) { status = 'needkey'; throw new Error('key'); }
+    const r = await fetch(path, Object.assign({cache: 'no-store'}, opts || {}));
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
   }
@@ -181,7 +178,6 @@ const FB = (() => {
   }
   async function flush() {
     if (!server && !(PUBLIC_URL && status === 'public')) return;
-    if (status === 'needkey') return;
     if (flushing) { again = true; return; }          // one flush at a time; a save during it runs another after
     flushing = true;
     try { await flushOnce(); } finally { flushing = false; }
@@ -197,22 +193,19 @@ const FB = (() => {
         if (pending[k] && pending[k].updated === r.updated) delete pending[k];
         status = server ? 'server' : 'public'; lastErr = '';
       } catch (e) {
-        if (status !== 'needkey') { status = server ? 'retry' : 'public'; lastErr = String(e.message || e); }
+        status = server ? 'retry' : 'public'; lastErr = String(e.message || e);
         break;
       }
     }
     persist();
     emit();
   }
-  async function connect(key) {
+  // serve.py asks no key since 11 Dec 2026 (anyone may send feedback); an old link's ?key= is dropped from the address
+  async function connect() {
     if (location.protocol === 'file:') { status = PUBLIC_URL ? 'public' : 'local'; emit(); return; }
     const u = new URL(location.href);
-    if (key) serverKey = key;
-    else if (u.searchParams.get('key')) {
-      serverKey = u.searchParams.get('key');
-      u.searchParams.delete('key');
-      history.replaceState(null, '', u.pathname + u.search + u.hash);   // keep the key out of copied links
-    } else serverKey = ls.get(SKEY, '') || '';
+    if (u.searchParams.has('key')) { u.searchParams.delete('key'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
+    try { localStorage.removeItem('tce-server-key'); } catch (e) { /* */ }
     const noServer = () => { status = PUBLIC_URL ? 'public' : 'local'; emit(); if (PUBLIC_URL) flush(); };
     try {
       const p = await fetch('api/ping', {cache: 'no-store'});
@@ -222,12 +215,11 @@ const FB = (() => {
     server = true;
     try {
       const j = await api('api/feedback');
-      ls.set(SKEY, serverKey);
       merge(j.records || []);
       status = 'server';
       await flush();
     } catch (e) {
-      if (status !== 'needkey') { status = 'retry'; lastErr = String(e.message || e); }
+      status = 'retry'; lastErr = String(e.message || e);
     }
     emit();
   }
@@ -305,8 +297,6 @@ function initHeader(active) {
         <label>Your name (saved with each comment, optional)<input id="fbname" type="text" maxlength="60" autocomplete="name"></label>
         <button type="button" id="fbexp">Export feedback (.json)</button>
         <label class="file">Import feedback<input id="fbimp" type="file" accept=".json,.jsonl,application/json"></label>
-        <div id="fbkeyrow" hidden><label>Server key (printed by serve.py)<input id="fbkey" type="text" autocomplete="off"></label>
-          <button type="button" id="fbkeygo">Connect</button></div>
         <p class="hint" id="fbhint"></p>
         <p class="hint">Questions about the map: <a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a></p></div></details></div>`;
   const st = document.getElementById('fbstat'), hint = document.getElementById('fbhint');
@@ -320,20 +310,17 @@ function initHeader(active) {
     hint.textContent = `Imported ${r.n} new or newer comments.` + (r.others ? ` ${r.others} by other reviewers were left out (give their file to feedback.py).` : '');
     e.target.value = '';
   });
-  document.getElementById('fbkeygo').addEventListener('click', () => FB.connect(document.getElementById('fbkey').value.trim()));
   const draw = () => {
     const s = FB.state();
     const txt = {server: `${s.n} reviewed · saved on the server`, local: `${s.n} reviewed · saved in this browser`,
       public: s.pending ? `${s.n} reviewed · sending…` : s.n ? `${s.n} reviewed · sent, thank you` : 'Feedback welcome',
-      retry: `${s.pending} not yet sent · retrying`, needkey: 'Server key needed'}[s.status] || '';
+      retry: `${s.pending} not yet sent · retrying`}[s.status] || '';
     st.textContent = txt;
     st.className = 'pill ' + s.status;
-    document.getElementById('fbkeyrow').hidden = s.status !== 'needkey';
     st.hidden = s.status === 'public' && !s.n;
     hint.textContent = s.status === 'server' ? 'Each verdict and comment is written to the feedback file as you go.' :
       s.status === 'public' ? 'Each verdict and comment is sent to the project as you go, and kept in this browser.' :
       s.status === 'local' ? 'Not connected to serve.py: comments stay in this browser. Export them to send them on.' :
-      s.status === 'needkey' ? 'Open the link serve.py printed (it carries the key), or paste the key here.' :
       `Could not reach the server (${s.err}). Comments are kept here and sent when it is back.`;
   };
   FB.on(draw);

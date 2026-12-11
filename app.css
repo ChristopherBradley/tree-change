@@ -33,7 +33,7 @@ kbd{font:600 12px/1 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(-
 .top nav a:hover{background:var(--soft)}
 .fbbar{display:flex;gap:8px;align-items:center;position:relative}
 .pill{font-size:13px;padding:4px 10px;border-radius:99px;background:var(--soft);color:var(--muted);white-space:nowrap}
-.pill.server{color:var(--right)}.pill.preview{background:#fff3cd;color:#7a5600;font-weight:600}.pill.retry,.pill.needkey{color:var(--wrong)}
+.pill.server{color:var(--right)}.pill.preview{background:#fff3cd;color:#7a5600;font-weight:600}.pill.retry{color:var(--wrong)}
 .menu summary{cursor:pointer;list-style:none;padding:8px 12px;border:1px solid var(--line);border-radius:8px;font-weight:600}
 .menu summary::-webkit-details-marker{display:none}
 .menubody{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:min(340px,92vw);background:var(--card);border:1px solid var(--line);
@@ -299,3 +299,23 @@ svg.chart .mkl{stroke-width:1;stroke-dasharray:1 3;opacity:.7}svg.chart .mkl.esr
 .scard .sfacts{display:grid;gap:2px}
 a.vb.cmt{text-decoration:none;display:inline-flex;align-items:center}
 .thumb.two .credit{display:none}             /* each capture carries its own credit, burnt in */
+/* the mapped cover and height strip (local server, explore.js coverFill): a row of yearly squares for each, over the
+   pictures' view, above the bottom bar */
+.rv{grid-template-rows:minmax(0,1fr) auto auto}
+.rvcover{--cs:72px;position:relative;display:grid;gap:4px;margin:0 auto 16px;padding:6px 10px 4px;width:max-content;max-width:100%;
+  overflow-x:auto;background:rgba(10,12,10,.82);border-radius:10px}
+.rvcover[hidden]{display:none}
+.rvcover .crow{display:flex;gap:6px;align-items:flex-start}
+.rvcover figure{margin:0;display:grid;gap:2px;justify-items:center}
+.rvcover canvas{width:var(--cs);height:var(--cs);display:block;image-rendering:pixelated;background:#2b2f2b;border-radius:3px}
+.rvcover figcaption{color:#ccc;font-size:12px;white-space:nowrap;line-height:1.25;min-height:1.25em}.rvcover figcaption b{color:#fff}
+.rvcover.none canvas{opacity:.4}
+.rvcover .cmsg{position:absolute;left:10px;right:70px;top:40%;margin:0;text-align:center;color:#fff;font-size:14px;font-weight:600;
+  text-shadow:0 1px 3px #000;pointer-events:none}
+.rvcover .cleg{grid-template-columns:auto auto;gap:2px 4px;justify-items:start}
+.rvcover .cbar{width:10px;height:var(--cs);border-radius:2px;background:linear-gradient(to top,#f7fcf5,#74c476,#00441b)}
+.rvcover .crow[data-l=h] .cbar{background:linear-gradient(to top,#440154,#472d7b 12.5%,#3b528b 25%,#2c728e 37.5%,#21918c 50%,#28ae80 62.5%,#5ec962 75%,#addc30 87.5%,#fde725)}
+.rvcover .cticks{position:relative;height:var(--cs);min-width:3.2em;font-size:11px;color:#ccc;line-height:1}
+.rvcover .cticks span{position:absolute;left:0;transform:translateY(50%);white-space:nowrap}
+.rvcover .cleg figcaption{grid-column:1/-1}
+.rvcover .cyear{color:#fff;font-size:12px;line-height:1.25;min-height:1.25em}.rvcover .cleg .cyear{grid-column:1/-1}

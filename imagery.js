@@ -181,15 +181,16 @@ const IMG = (() => {
       ctx.fillText(sub, W - w2 - pad, Math.max(13, W / 24) / 2);
     }
   }
-  function outline(ctx, rings, proj, box, W, H) {
+  // the outline, yellow unless a colour is given; thin (a width in pixels) for the small mapped cover and height squares
+  function outline(ctx, rings, proj, box, W, H, thin, color) {
     const sx = W / (box[2] - box[0]), sy = H / (box[3] - box[1]);
-    ctx.lineWidth = Math.max(1.5, W / 220);
-    ctx.strokeStyle = '#ffd400';
     ctx.beginPath();
     for (const r of rings) r.forEach(([lo, la], i) => {
       const [x, y] = proj(lo, la), px = (x - box[0]) * sx, py = (box[3] - y) * sy;
       i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
     });
+    ctx.lineWidth = thin || Math.max(1.5, W / 220);
+    ctx.strokeStyle = color || '#ffd400';
     ctx.stroke();
   }
   // share of bright grey-white pixels (cloud, haze) and whether the picture is empty or uniform
@@ -310,6 +311,10 @@ const IMG = (() => {
       attribution: 'ACT Government (ACTmapi) aerial imagery', maxzoom: 21};
     return null;
   }
-  return {wayback, fromList, act, draw, mapSource, inACT, ESRI_CREDIT, sigDiff, debug: IMG_DEBUG,
+  // the Web Mercator square the Esri pictures of these outlines are drawn in, and the outline drawn into another picture
+  // of that square (the mapped cover strip in explore.js)
+  const mercBox = rings => viewBox(rings, merc);
+  const outlineMerc = (ctx, rings, box, W, H, thin, color) => outline(ctx, rings, merc, box, W, H, thin, color);
+  return {wayback, fromList, act, draw, mapSource, inACT, ESRI_CREDIT, sigDiff, mercBox, outlineMerc, debug: IMG_DEBUG,
     latestTiles: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'};
 })();

@@ -21,10 +21,11 @@ const IMG = (() => {
     '2025_03_urban_75mm', '2025_05_urban_75mm', 'ACT_Aerial_Imagery_202508', 'ACT_Aerial_Imagery_202512',
     'ACT_Aerial_Imagery_202603', '2026_05_urban_75mm'];
   const R = 6378137, CIRC = 2 * Math.PI * R;
+  const IMG_DEBUG = {sig: false};                    // tests: also the signature of the middle 70 %
 
-  async function getJSON(url, tries = 3) {
+  async function getJSON(url, tries = 3, ms = 10000) {
     for (let k = 0; k < tries; k++) {
-      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);   // a hung request must not stall the walk
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms);   // a hung request must not stall the walk
       try { const r = await fetch(url, {signal: ac.signal}); if (r.ok) return await r.json(); if (r.status === 404) return null; } catch (e) { /* retry */ }
       finally { clearTimeout(tm); }
       await new Promise(res => setTimeout(res, 600 * (k + 1)));
@@ -65,10 +66,19 @@ const IMG = (() => {
     const n = 2 ** z, s = Math.sin(lat * Math.PI / 180);
     return [Math.floor((lon + 180) / 360 * n), Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n)];
   }
+  // Esri's metadata service answers one lookup in 0.3-3.5 s but queues many sent at once (11 together took 22 s),
+  // so capture-date lookups go out a few at a time, in the order the page asks for them
+  let idRunning = 0; const idQueue = [];
+  function idSlot() { return new Promise(res => { if (idRunning < 3) { idRunning++; res(); } else idQueue.push(res); }); }
+  function idDone() { const n = idQueue.shift(); if (n) n(); else idRunning--; }
   async function identify(lon, lat, r) {
+    await idSlot();
+    try { return await identifyNow(lon, lat, r); } finally { idDone(); }
+  }
+  async function identifyNow(lon, lat, r) {
     const q = `${r.meta}/identify?geometry=${lon},${lat}&geometryType=esriGeometryPoint&sr=4326&layers=all&tolerance=0` +
       `&mapExtent=${lon - .01},${lat - .01},${lon + .01},${lat + .01}&imageDisplay=600,600,96&returnGeometry=false&f=json`;
-    const j = await getJSON(q);
+    const j = await getJSON(q, 2, 40000);               // the metadata service can take 10-20 s to answer
     const a = j && j.results && j.results[0] ? j.results[0].attributes : {};
     const sd = String(a.SRC_DATE || '');
     return {date: sd.length === 8 ? `${sd.slice(0, 4)}-${sd.slice(4, 6)}-${sd.slice(6, 8)}` : null,
@@ -89,18 +99,29 @@ const IMG = (() => {
         if (progress) progress(`found ${out.length} so far, back to ${rel[j].date.slice(0, 7)}…`);
         i = j - 1;
       }
-      const meta = await Promise.all(out.map(r => identify(lon, lat, r)));
-      const caps = [], seen = new Set();
-      out.forEach((r, k) => {
-        const m = meta[k], date = m.date || r.date;
-        if (seen.has(date)) return;                    // a newer release with the same capture here
-        seen.add(date);
-        caps.push({src: 'esri', key: 'wb' + r.num, release: r.num, date, dated: !!m.date, res: m.res, desc: m.desc,
+      // the pictures can be drawn now; each capture date (the slow part) is looked up when whenDated is first asked for,
+      // so the page asks in the order it wants them and skips versions it has already found to be repeats
+      const caps = out.map(r => {
+        const c = {src: 'esri', key: 'wb' + r.num, release: r.num, date: r.date, dated: false, res: null, desc: '',
           label: 'Esri World Imagery Wayback', credit: 'Esri Wayback', tiles: `${WB}/WMTS/1.0.0/default028mm/MapServer/tile/${r.num}/{z}/{y}/{x}`,
-          note: m.date ? `release ${r.date}` : `release ${r.date} (capture date not given)`});
+          note: `release ${r.date}; capture date loading`};
+        let wd = null;
+        Object.defineProperty(c, 'whenDated', {enumerable: false, get: () => wd || (wd = identify(lon, lat, r).catch(() => ({})).then(m => {
+          if (m.date) Object.assign(c, {date: m.date, dated: true, res: m.res, desc: m.desc, note: `release ${r.date}`});
+          else c.note = `release ${r.date} (capture date not given)`;
+          return c;
+        }))});
+        return c;
       });
       return caps.reverse();
     });
+  }
+  // the same captures from a list worked out ahead of time (wb_footprints.py): [[release, 'YYYY-MM-DD'], ...] with
+  // the first sampled release that shows each capture, so no tile-map walk and no date lookups are needed
+  function fromList(list) {
+    return list.map(([num, date]) => ({src: 'esri', key: 'wb' + num, release: num, date, dated: true, res: null, desc: '',
+      label: 'Esri World Imagery Wayback', credit: 'Esri Wayback', tiles: `${WB}/WMTS/1.0.0/default028mm/MapServer/tile/${num}/{z}/{y}/{x}`,
+      note: `Wayback release ${num}; capture date from Esri's imagery footprints`}));
   }
 
   // ------------------------------------------------------------------ ACT Government
@@ -234,6 +255,31 @@ const IMG = (() => {
     return {ok: any, proj, box};
   }
   // draw one capture; returns {ok, cloud, blank}
+  // a small grey copy (24 x 24) of the middle of a picture (frac of its width: about 150 m around the point whose capture
+  // date Esri gives, so a big site's other captures at its edges do not count), taken before the outline and date go on,
+  // scaled to mean 0 and spread 1: two Wayback versions that show the same capture here give nearly the same signature,
+  // even after a change of colour balance
+  function signature(ctx, S, frac) {
+    const n = 24, w = Math.max(n, Math.round(S * frac)), x0 = Math.round((S - w) / 2);
+    let d; try { d = ctx.getImageData(x0, x0, w, w).data; } catch (e) { return null; }
+    const out = new Float32Array(n * n), cnt = new Float32Array(n * n);
+    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4, k = Math.floor(y * n / w) * n + Math.floor(x * n / w);
+      out[k] += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; cnt[k]++;
+    }
+    let m = 0; for (let k = 0; k < n * n; k++) { out[k] /= cnt[k] || 1; m += out[k]; }
+    m /= n * n;
+    let v = 0; for (let k = 0; k < n * n; k++) v += (out[k] - m) ** 2;
+    const sd = Math.sqrt(v / (n * n)) || 1;
+    for (let k = 0; k < n * n; k++) out[k] = (out[k] - m) / sd;
+    return out;
+  }
+  // how different two signatures are: 0 the same, about 1.1 for unrelated pictures
+  function sigDiff(a, b) {
+    if (!a || !b) return Infinity;
+    let s = 0; for (let k = 0; k < a.length; k++) s += Math.abs(a[k] - b[k]);
+    return s / a.length;
+  }
   async function draw(canvas, cap, rings, cssSize) {
     const dpr = Math.min(2, window.devicePixelRatio || 1), S = Math.round((cssSize || canvas.clientWidth || 240) * dpr);
     canvas.width = S; canvas.height = S;
@@ -250,10 +296,12 @@ const IMG = (() => {
       try { const r = await drawArcTiles(ctx, S, S, cap, rings); ok = r.ok; if (r.proj) { proj = r.proj; box = r.box; } } catch (e) { ok = false; }
     }
     const sc = ok ? score(ctx, S, S) : {cloud: null, blank: true};
+    const frac = Math.min(0.7, Math.max(0.15, 150 / (box[2] - box[0])));
+    const sig = ok ? signature(ctx, S, frac) : null, sig70 = ok && IMG_DEBUG.sig ? signature(ctx, S, 0.7) : null;
     if (!ok || sc.blank) { ctx.fillStyle = '#2b2f2b'; ctx.fillRect(0, 0, S, S); }
     outline(ctx, rings, proj, box, S, S);
-    stamp(ctx, S, S, cap.date, cap.src === 'esri' ? '© Esri Wayback' : '© ACT Government');
-    return {ok: ok && !sc.blank, cloud: sc.cloud, blank: sc.blank, zoom, metres: (box[2] - box[0])};
+    stamp(ctx, S, S, (cap.dated === false ? 'release ' : '') + cap.date, cap.src === 'esri' ? '© Esri Wayback' : '© ACT Government');
+    return {ok: ok && !sc.blank, cloud: sc.cloud, blank: sc.blank, zoom, metres: (box[2] - box[0]), sig, sig70};
   }
   // MapLibre raster source for a capture (main map), or null when it can only be drawn here
   function mapSource(cap) {
@@ -262,6 +310,6 @@ const IMG = (() => {
       attribution: 'ACT Government (ACTmapi) aerial imagery', maxzoom: 21};
     return null;
   }
-  return {wayback, act, draw, mapSource, inACT, ESRI_CREDIT,
+  return {wayback, fromList, act, draw, mapSource, inACT, ESRI_CREDIT, sigDiff, debug: IMG_DEBUG,
     latestTiles: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'};
 })();

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tree gain and loss explorer</title>
 <meta name="description" content="Every mapped patch of farmland tree gain and loss across Australia, 2017-2025, with the high-resolution imagery captures at each one.">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://wayback.maptiles.arcgis.com" crossorigin><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="app.css">
@@ -15,25 +15,27 @@
 <div class="xwrap">
   <div class="xmap"><div id="map" role="region" aria-label="Map of tree gain and loss groups"></div>
     <div class="legend" id="legend"></div>
-    <div class="basesel" id="basesel"></div></div>
-  <aside class="xside" id="xside">
-    <details class="xfilt" id="xfilt" open><summary>Filters <span id="fcount" class="muted"></span></summary>
-      <div class="fgrid">
-        <fieldset class="fdir"><legend>Change</legend>
-          <label class="chk"><input type="checkbox" data-dir="-1" checked> <span class="dot loss"></span> Loss</label>
-          <label class="chk"><input type="checkbox" data-dir="1" checked> <span class="dot gain"></span> Gain</label></fieldset>
-        <fieldset class="ftype" id="ftype"><legend>Tree group type <button type="button" class="linkish" id="typeall">all</button> <button type="button" class="linkish" id="typenone">none</button></legend></fieldset>
-        <label>Size at least <select id="fmin"></select></label>
-        <label>Size at most <select id="fmax"></select></label>
-        <label>Cover change at least <output id="fdcv"></output><input type="range" id="fdc" min="20" max="70" step="5" value="20"></label>
-        <label>Confidence at least <output id="fpv"></output><input type="range" id="fp" min="0" max="90" step="5" value="0"></label>
-      </div>
-      <p class="hint">Confidence is the chance that repeat lidar would confirm the change (see <a href="#about" id="aboutlink">how it is made</a>).</p>
-    </details>
-    <div class="qbar"><button type="button" id="qview">Review groups in view</button><button type="button" id="qany">Random group anywhere</button>
-      <span id="qpos" class="muted"></span></div>
-    <section id="xdetail" class="xdetail" aria-live="polite"></section>
-  </aside>
+    <div class="basesel" id="basesel"></div>
+    <button type="button" id="rvshow" class="rvshow" hidden>Show the imagery</button>
+    <div id="rv" class="rv" hidden role="region" aria-label="Imagery captures of the chosen group">
+      <div class="rvgrid" id="caps"></div>
+      <div class="rvnav"><button type="button" id="rvprev" aria-label="Previous group">←</button>
+        <span id="rvpos" class="muted"></span><button type="button" id="rvnext" aria-label="Next group">→</button>
+        <span id="stripstat" class="muted"></span>
+        <label class="chk small" id="rndrow" title="Ticked: → jumps to a group picked at random across Australia. Unticked: → goes to the closest one you have not seen yet."><input type="checkbox" id="rvrandom"> random</label>
+        <button type="button" id="rvmap" title="Back to the map (Esc)">Map <kbd>Esc</kbd></button></div>
+    </div></div>
+  <div class="xright">
+  <div class="fbar" id="fbar" role="toolbar" aria-label="Filters">
+    <div class="dd" id="dddir"></div>
+    <div class="dd" id="ddtype"></div>
+    <label class="fsize">Size <select id="fmin" aria-label="Smallest size"></select> to <select id="fmax" aria-label="Largest size"></select></label>
+    <button type="button" id="drawbtn" class="drawbtn" title="Draw an area on the map to see its imagery and mapped cover and height">✎ Draw an area</button>
+    <span id="fcount" class="muted"></span>
+    <a href="#about" id="aboutlink" class="fabout">How the map is made</a>
+  </div>
+  <aside class="xside" id="xside" aria-live="polite"></aside>
+  </div>
 </div>
 <div id="lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-label="Imagery capture">
   <div class="lbwrap"><canvas id="lbcanvas"></canvas><div class="lbcap" id="lbcap"></div>

@@ -1,0 +1,16 @@
+[
+ {
+  "key": "monaro",
+  "title": "Monaro plots",
+  "blurb": "Upper Snowy Landcare Network tree plots, 2016-2025 (dieback and koala plots), LVD adjusted April 2025.",
+  "n": 75,
+  "file": "monaro.geojson"
+ },
+ {
+  "key": "accu_cea",
+  "title": "ACCU planting areas (CEAs)",
+  "blurb": "Carbon estimation areas of ACCU environmental and mallee planting projects published by the Clean Energy Regulator; CEA parts within 1 km of each other form one site.",
+  "n": 210,
+  "file": "accu_cea.geojson"
+ }
+]

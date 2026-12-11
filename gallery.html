@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tree cover change examples</title>
+<meta name="description" content="Examples of farmland tree gain and loss across Australia, 2017-2025, mapped from Sentinel-2 and checked against Esri Wayback imagery.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="top" class="top"></header>
+<main>
+  <section class="intro band">
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <p id="blurb" class="blurb"></p>
+    <p class="howto">Each sheet shows up to three Esri World Imagery Wayback captures at one mapped change, oldest first, with the
+      outline in yellow. Click a picture to open that group in the <a href="explore.html">explorer</a>, with every capture and the map.
+      <i>Show</i> picks loss and gain groups and the site sets, the same as in the explorer; site cards show the oldest and
+      newest Wayback captures.</p>
+  </section>
+  <div class="bar" id="bar"></div>
+  <div id="grid" class="grid" aria-live="polite"></div>
+  <div id="more" class="more"></div>
+</main>
+<div id="detail" class="detail" hidden role="dialog" aria-modal="true" aria-labelledby="dtitle">
+  <div class="dwrap">
+    <div class="dimg"><div class="dimgw"><img id="dimg" alt=""><span class="credit">Imagery © Esri World Imagery Wayback (Esri, Vantor, Earthstar Geographics, and the GIS User Community)</span></div><div class="dnav">
+      <button type="button" id="dprev" aria-label="Previous">←</button><span id="dpos"></span><button type="button" id="dnext" aria-label="Next">→</button>
+      <button type="button" id="dclose" class="close" aria-label="Close">Close ✕</button></div></div>
+    <aside class="dside" id="dside"></aside>
+  </div>
+</div>
+<footer class="foot">Imagery: Esri World Imagery Wayback. <span id="attr"></span>. Map image is the intellectual property of Esri and is used herein under license.
+  Copyright © 2026 Esri and its licensors. All rights reserved. Mapped change: Sentinel-2 U-Net canopy cover 2017–2025.
+  <span id="built"></span></footer>
+<script src="data/config.js"></script>
+<script src="data/national.js"></script>
+<script src="data/act_objects.js"></script>
+<script src="data/act_patches.js"></script>
+<script src="common.js"></script>
+<script src="imagery.js"></script>
+<script src="gallery.js"></script>
+</body>
+</html>

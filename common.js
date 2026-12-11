@@ -46,7 +46,7 @@ function linksHTML(d, set) {
     `<a href="${esc(gmapsLink(d.lat, d.lon))}" target="_blank" rel="noopener">Google Maps</a>`;
 }
 
-// colour of a cover change (points), as on the map: red loss, green gain
+// colour of a cover change (%), as on the map: red loss, green gain
 const DC_STOPS = [[-60, [165, 15, 21]], [-35, [222, 45, 38]], [-20, [252, 146, 114]], [0, [247, 247, 247]],
   [20, [161, 217, 155]], [35, [49, 163, 84]], [60, [0, 89, 42]]];
 function dcColor(v) {
@@ -60,7 +60,7 @@ function dcColor(v) {
 function dcBadge(v, small) {
   if (v == null || isNaN(v)) return '';
   const r = Math.round(v);
-  return `<span class="dcb${small ? ' sm' : ''}" style="background:${dcColor(r)};color:${Math.abs(r) > 30 ? '#fff' : '#111'}" title="Cover change, mean 2023–25 minus mean 2017–19 (percentage points)">${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}%</span>`;
+  return `<span class="dcb${small ? ' sm' : ''}" style="background:${dcColor(r)};color:${Math.abs(r) > 30 ? '#fff' : '#111'}" title="Cover change, mean 2023–25 minus mean 2017–19 (%)">${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}%</span>`;
 }
 function fmtHa(a) { return a == null ? '' : a < 0.1 ? `${Math.round(a * 10000)} m²` : a < 10 ? `${a.toFixed(2)} ha` : `${Math.round(a)} ha`; }
 
@@ -105,11 +105,11 @@ function fbForm(f, mapped) {
   const old = OLD_LOOKS[f.truth];
   return `<form class="fb" id="fbform" autocomplete="off">
     <fieldset><legend>Is the mapped <b>${esc(mapped)}</b> right?</legend>${VERDICTS.map(([k, t, key]) =>
-      `<button type="button" data-v="${k}" class="vb vb-${k}" aria-pressed="${f.verdict === k}">${esc(t)} <kbd>${key}</kbd></button>`).join('')}</fieldset>
+      `<button type="button" data-v="${k}" class="vb vb-${k}" aria-pressed="${f.verdict === k}">${esc(t)}</button>`).join('')}</fieldset>
     <fieldset><legend>What happened, by the imagery?</legend>${LOOKS.map(([k, t, key]) =>
-      `<button type="button" data-t="${k}" class="tb" aria-pressed="${f.truth === k}">${esc(t)} <kbd>${key.toUpperCase()}</kbd></button>`).join('')}
+      `<button type="button" data-t="${k}" class="tb" aria-pressed="${f.truth === k}">${esc(t)}</button>`).join('')}
       ${old ? `<span class="muted small">earlier answer: ${esc(old)}</span>` : ''}</fieldset>
-    <label class="note">Comment <span class="muted">(<kbd>N</kbd>; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves and goes on, from anywhere)</span>
+    <label class="note">Comment <span class="muted">(<kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves and goes to the next group)</span>
       <textarea id="fbnote" rows="3" maxlength="2000" placeholder="What did the map get right or wrong here?">${esc(f.note || '')}</textarea></label>
     <div class="saved" id="fbsaved">${f.updated ? 'Saved ' + new Date(f.updated).toLocaleString() : ''}</div></form>`;
 }
@@ -123,6 +123,9 @@ function spark(c, w, h) {
 }
 
 // ---------------------------------------------------------------- feedback store
+// true when served by serve.py on gadi (through VS Code's port forwarding)
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+const CONTACT = 'christopher.bradley@anu.edu.au';
 const FB = (() => {
   const KEY = 'tce-feedback-v1', PEND = 'tce-feedback-pending-v1', NAME = 'tce-reviewer', SKEY = 'tce-server-key';
   let recs = {}, pending = {}, sent = {}, server = false, serverKey = '', listeners = [], status = 'local', lastErr = '';
@@ -168,8 +171,17 @@ const FB = (() => {
     return r.json();
   }
   let flushing = false, again = false;
+  // on the public site, where there is no serve.py: each saved answer goes to CFG.feedbackUrl (a Google Apps Script web
+  // app that appends it to a Sheet). A plain-text POST needs no CORS preflight; its answer cannot be read, so a request
+  // that goes through counts as sent.
+  const PUBLIC_URL = (window.SITE_CONFIG || {}).feedbackUrl || '';
+  async function postPublic(r) {
+    await fetch(PUBLIC_URL, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain;charset=utf-8'},
+      body: JSON.stringify(Object.assign({page: location.pathname.split('/').pop() || 'index.html'}, r))});
+  }
   async function flush() {
-    if (!server || status === 'needkey') return;
+    if (!server && !(PUBLIC_URL && status === 'public')) return;
+    if (status === 'needkey') return;
     if (flushing) { again = true; return; }          // one flush at a time; a save during it runs another after
     flushing = true;
     try { await flushOnce(); } finally { flushing = false; }
@@ -179,12 +191,13 @@ const FB = (() => {
     for (const [k, r] of Object.entries(pending)) {
       if (sent[k] && sent[k] === (r.updated || '')) { delete pending[k]; continue; }   // this version already went
       try {
-        await api('api/feedback', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(r)});
+        if (server) await api('api/feedback', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(r)});
+        else await postPublic(r);
         sent[k] = r.updated || '';
         if (pending[k] && pending[k].updated === r.updated) delete pending[k];
-        status = 'server'; lastErr = '';
+        status = server ? 'server' : 'public'; lastErr = '';
       } catch (e) {
-        if (status !== 'needkey') { status = 'retry'; lastErr = String(e.message || e); }
+        if (status !== 'needkey') { status = server ? 'retry' : 'public'; lastErr = String(e.message || e); }
         break;
       }
     }
@@ -192,7 +205,7 @@ const FB = (() => {
     emit();
   }
   async function connect(key) {
-    if (location.protocol === 'file:') { status = 'local'; emit(); return; }
+    if (location.protocol === 'file:') { status = PUBLIC_URL ? 'public' : 'local'; emit(); return; }
     const u = new URL(location.href);
     if (key) serverKey = key;
     else if (u.searchParams.get('key')) {
@@ -200,11 +213,12 @@ const FB = (() => {
       u.searchParams.delete('key');
       history.replaceState(null, '', u.pathname + u.search + u.hash);   // keep the key out of copied links
     } else serverKey = ls.get(SKEY, '') || '';
+    const noServer = () => { status = PUBLIC_URL ? 'public' : 'local'; emit(); if (PUBLIC_URL) flush(); };
     try {
       const p = await fetch('api/ping', {cache: 'no-store'});
       const j = p.ok ? await p.json() : null;
-      if (!j || j.app !== 'tree-change-explorer') { status = 'local'; emit(); return; }
-    } catch (e) { status = 'local'; emit(); return; }
+      if (!j || j.app !== 'tree-change-explorer') return noServer();
+    } catch (e) { return noServer(); }
     server = true;
     try {
       const j = await api('api/feedback');
@@ -266,11 +280,11 @@ const FB = (() => {
   }
   setInterval(() => { if (Object.keys(pending).length) flush(); }, 30000);
   return {
-    connect, save, get, all, exportJSON, importFile, flush,
+    connect, save, get, all, exportJSON, importFile, flush, api,
     on(f) { listeners.push(f); },
     name() { return ls.get(NAME, '') || ''; },
     setName(v) { ls.set(NAME, String(v || '').slice(0, 60)); emit(); },
-    state() { return {status, server, pending: Object.keys(pending).length, err: lastErr, n: all().length}; },
+    state() { return {status, server, pending: Object.keys(pending).length, err: lastErr, n: all().filter(r => r.set !== 'site').length}; },
   };
 })();
 
@@ -283,16 +297,18 @@ function initHeader(active) {
       <rect x="15" y="15" width="11" height="11" rx="2" fill="var(--gain)"/><rect x="15" y="2" width="11" height="11" rx="2" fill="var(--canopy)"/>
       <rect x="2" y="15" width="11" height="11" rx="2" fill="var(--canopy)"/></svg></a>
       <div><div class="title">Tree cover change 2017–2025</div><div class="sub">Mapped gain and loss of tree cover, beside the high-resolution imagery</div></div></div>
-    <nav><a href="explore.html" class="${active === 'explore' ? 'on' : ''}">Explorer</a>${CFG.public ? '' : `<a href="index.html" class="${active === 'gallery' ? 'on' : ''}">Imagery sheets</a>`}
+    <nav><a href="explore.html" class="${active === 'explore' ? 'on' : ''}">Explorer</a>${(CFG.sets || []).length ? `<a href="gallery.html" class="${active === 'gallery' ? 'on' : ''}">Gallery</a>` : ''}
       ${CFG.eeApp ? `<a href="${esc(CFG.eeApp)}" target="_blank" rel="noopener">Change map ↗</a>` : ''}</nav>
     <div class="fbbar"><span id="fbstat" class="pill" role="status"></span>
+      ${LOCAL && CFG.public ? '<span class="pill preview" title="Served by serve.py on gadi: changes here are not on the public site until publish.sh --push">Local preview</span>' : ''}
       <details class="menu"><summary>Feedback</summary><div class="menubody">
-        <label>Your name (saved with each comment)<input id="fbname" type="text" maxlength="60" autocomplete="name"></label>
+        <label>Your name (saved with each comment, optional)<input id="fbname" type="text" maxlength="60" autocomplete="name"></label>
         <button type="button" id="fbexp">Export feedback (.json)</button>
         <label class="file">Import feedback<input id="fbimp" type="file" accept=".json,.jsonl,application/json"></label>
         <div id="fbkeyrow" hidden><label>Server key (printed by serve.py)<input id="fbkey" type="text" autocomplete="off"></label>
           <button type="button" id="fbkeygo">Connect</button></div>
-        <p class="hint" id="fbhint"></p></div></details></div>`;
+        <p class="hint" id="fbhint"></p>
+        <p class="hint">Questions about the map: <a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a></p></div></details></div>`;
   const st = document.getElementById('fbstat'), hint = document.getElementById('fbhint');
   const nm = document.getElementById('fbname');
   nm.value = FB.name();
@@ -308,15 +324,58 @@ function initHeader(active) {
   const draw = () => {
     const s = FB.state();
     const txt = {server: `${s.n} reviewed · saved on the server`, local: `${s.n} reviewed · saved in this browser`,
+      public: s.pending ? `${s.n} reviewed · sending…` : s.n ? `${s.n} reviewed · sent, thank you` : 'Feedback welcome',
       retry: `${s.pending} not yet sent · retrying`, needkey: 'Server key needed'}[s.status] || '';
     st.textContent = txt;
     st.className = 'pill ' + s.status;
     document.getElementById('fbkeyrow').hidden = s.status !== 'needkey';
+    st.hidden = s.status === 'public' && !s.n;
     hint.textContent = s.status === 'server' ? 'Each verdict and comment is written to the feedback file as you go.' :
+      s.status === 'public' ? 'Each verdict and comment is sent to the project as you go, and kept in this browser.' :
       s.status === 'local' ? 'Not connected to serve.py: comments stay in this browser. Export them to send them on.' :
       s.status === 'needkey' ? 'Open the link serve.py printed (it carries the key), or paste the key here.' :
       `Could not reach the server (${s.err}). Comments are kept here and sent when it is back.`;
   };
   FB.on(draw);
   draw();
+}
+
+// ---------------------------------------------------------------- tick-list drop-downs (explorer and gallery)
+// a button that opens a list with a tick box per item and "Select all", as in a spreadsheet's column filter
+function checklist(el, label, items, selected, onchange) {
+  el.innerHTML = `<button type="button" class="ddb" aria-haspopup="true" aria-expanded="false">${esc(label)}: <b class="ddv"></b> <span aria-hidden="true">▾</span></button>
+    <div class="ddp" hidden><label class="chk ddall"><input type="checkbox" data-all> Select all</label>
+    ${items.map(([k, t, x]) => `<label class="chk"><input type="checkbox" data-k="${esc(k)}"> ${x || ''}${esc(t)}</label>`).join('')}</div>`;
+  const btn = el.querySelector('.ddb'), pop = el.querySelector('.ddp'), all = pop.querySelector('[data-all]');
+  const boxes = [...pop.querySelectorAll('[data-k]')];
+  boxes.forEach(b => { b.checked = selected.map(String).includes(b.dataset.k); });
+  const sync = () => {
+    const on = boxes.filter(b => b.checked);
+    all.checked = on.length === boxes.length; all.indeterminate = on.length > 0 && on.length < boxes.length;
+    el.querySelector('.ddv').textContent = !on.length ? 'none' : on.length === boxes.length && boxes.length > 2 ? 'all' :
+      on.length <= 2 ? on.map(b => items.find(i => String(i[0]) === b.dataset.k)[1]).join(', ') : `${on.length} of ${boxes.length}`;
+  };
+  pop.addEventListener('change', e => {
+    if (e.target === all) boxes.forEach(b => { b.checked = all.checked; });
+    sync(); onchange(boxes.filter(b => b.checked).map(b => b.dataset.k));
+  });
+  btn.addEventListener('click', () => {
+    const show = pop.hidden;
+    document.querySelectorAll('.ddp').forEach(q => { q.hidden = true; q.previousElementSibling.setAttribute('aria-expanded', 'false'); });
+    pop.hidden = !show; btn.setAttribute('aria-expanded', String(show));
+  });
+  sync();
+}
+document.addEventListener('click', e => { if (!e.target.closest('.dd')) document.querySelectorAll('.ddp').forEach(q => { q.hidden = true; }); });
+
+// the "Show" choice (loss and gain groups, site sets) and the explorer's other filters, shared by both pages
+const XF_KEY = 'tce-xfilt';
+function xfGet() { try { return JSON.parse(localStorage.getItem(XF_KEY) || '{}'); } catch (e) { return {}; } }
+function xfSet(F) { try { localStorage.setItem(XF_KEY, JSON.stringify(Object.assign(xfGet(), F))); } catch (e) { /* private mode */ } }
+const SITE_COLORS = ['#19d3ff', '#ff5ad1', '#ffa31a', '#b18cff'];
+async function siteSets() {                          // sites/sets.json: [{key, title, blurb, n, file}] with a colour each
+  try {
+    const L = await fetch('sites/sets.json').then(r => r.ok ? r.json() : []);
+    return L.map((s, i) => Object.assign({}, s, {color: SITE_COLORS[i % SITE_COLORS.length]}));
+  } catch (e) { return []; }
 }

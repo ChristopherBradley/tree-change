@@ -432,19 +432,23 @@
     return band >= 140 ? {top, bottom: nav, left: 60, right: 60} : 120;
   }
   addEventListener('resize', () => { if (!rv.hidden) fit(); });
-  // ---------------------------------------------------------------- the mapped cover and height strip (local server only)
+  // ---------------------------------------------------------------- the mapped cover and height strip
   // Once a group's pictures are drawn, two rows of squares above the bottom bar fill in, one square per year 2017-2025:
-  // the mapped tree cover, and under it the mapped canopy height, over the same square view as the pictures (serve.py
-  // /api/cover, from the yearly national maps), so the lines in the charts can be traced back to the maps. The empty
-  // rows are laid out when a group opens, so the pictures keep their size.
+  // the mapped tree cover, and under it the mapped canopy height, over the same square view as the pictures, so the
+  // lines in the charts can be traced back to the maps. In the local preview serve.py draws them from the national maps
+  // on gadi (/api/cover); on the public site the project's Apps Script has Earth Engine draw them from its copies of the
+  // maps (?strip=, one picture of 18 frames stacked top to bottom; height in whole metres there). The empty rows are
+  // laid out when a group opens, so the pictures keep their size.
   const CYEARS = [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025];
-  let coverOff = false;                              // serve.py without rasterio: no strip for the rest of the visit
+  const STRIP_URL = CFG.statsUrl || CFG.feedbackUrl || '';
+  let serverNoCover = false, eeOff = false;          // serve.py without rasterio; an Apps Script without ?strip= yet
+  const coverSource = () => FB.state().server && !serverNoCover ? 'server' : STRIP_URL && !eeOff ? 'ee' : null;
   const COVER_TITLE = cstrip.title;
   const coverSize = () => Math.max(30, Math.min(84, Math.floor(((rv.clientWidth || innerWidth) - 40 - 9 * 6 - 64) / 9),
     Math.floor((rv.clientHeight || innerHeight) * 0.09)));
   const fmtH = v => v == null ? '' : `${v < 10 ? Math.round(v * 10) / 10 : Math.round(v)} m`;
   function coverReset() {
-    const on = !coverOff && FB.state().server;
+    const on = !!coverSource();
     cstrip.hidden = !on;
     if (!on) return;
     cstrip.classList.remove('none'); cstrip.title = COVER_TITLE;
@@ -468,39 +472,56 @@
     }
   }
   async function coverFill(my) {
-    if (coverOff || !FB.state().server || !info) return;
+    const src = coverSource();
+    if (!src || !info) { if (!src && !cstrip.hidden) { cstrip.hidden = true; tile = fit(); } return; }
     if (!info.rings.length) { cstrip.hidden = true; return; }
     if (cstrip.hidden) { coverReset(); tile = fit(); }   // opened before the page had found the server
-    const box = IMG.mercBox(info.rings);
+    const box = IMG.mercBox(info.rings), q = box.map(v => Math.round(v)).join(',');
     let r;
-    try {                                            // read-only, so serve.py asks no key for it
-      const q = await fetch('api/cover?box=' + box.map(v => Math.round(v)).join(','), {cache: 'no-store'});
-      r = q.status === 501 ? {off: true} : await q.json();
-    } catch (e) { r = {error: String(e.message || e)}; }
+    try {
+      if (src === 'server') {
+        const a = await fetch('api/cover?box=' + q, {cache: 'no-store'});
+        r = a.status === 501 ? {off: true} : await a.json();
+      } else {
+        const t = await (await fetch(`${STRIP_URL}?strip=${q}`)).text();
+        try { r = JSON.parse(t); } catch (e) { r = {off: true}; }       // a plain-text answer: no strip in that script yet
+      }
+    } catch (e) { r = {error: src === 'ee' ? 'the project\'s web service did not answer' : String(e.message || e)}; }
     if (my !== token) return;
-    if (r.off) { coverOff = true; cstrip.hidden = true; tile = fit(); return; }
-    coverCaptions();
-    if (r.error || !r.png) {
-      cstrip.classList.add('none');
-      cstrip.title = `No mapped cover here: ${r.error || 'no map'}`;
-      cstrip.insertAdjacentHTML('beforeend', `<p class="cmsg">${esc(/no map/i.test(r.error || 'no map') ? 'No mapped cover or height here.' : `No mapped cover here (${r.error}).`)}</p>`);
-      return;
+    if (r.off) {
+      if (src === 'server') serverNoCover = true; else eeOff = true;
+      return coverFill(my);                          // serve.py without rasterio: Earth Engine instead; else no strip
     }
-    const load = b64 => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = 'data:image/png;base64,' + b64; });
-    const [ic, ih] = await Promise.all([load(r.png), r.hpng ? load(r.hpng) : null]);
-    if (my !== token || !ic) return;
+    coverCaptions();
+    const fail = msg => {
+      cstrip.classList.add('none');
+      cstrip.title = msg;
+      cstrip.insertAdjacentHTML('beforeend', `<p class="cmsg">${esc(msg)}</p>`);
+    };
+    if (r.error || !(r.png || r.url)) return fail(/no map/i.test(r.error || 'no map') ? 'No mapped cover or height here.' : `No mapped cover here (${r.error}).`);
+    const load = u => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u; });
+    // where each year's frame is: serve.py sends a picture per layer with the years side by side, Earth Engine one
+    // picture with the 9 cover then the 9 height frames top to bottom
+    let ic, ih, at;
+    if (r.url) { ic = ih = await load(r.url); at = (i, l) => [0, (l * 9 + i) * r.n]; }
+    else {
+      [ic, ih] = await Promise.all([load('data:image/png;base64,' + r.png), r.hpng ? load('data:image/png;base64,' + r.hpng) : null]);
+      at = i => [i * r.n, 0];
+    }
+    if (my !== token) return;
+    if (!ic) return fail('The yearly maps did not load.');
     const px = Math.round((parseFloat(cstrip.style.getPropertyValue('--cs')) || 72) * (devicePixelRatio || 1));
-    const paint = (cv, im, i, white) => {
-      const ctx = cv.getContext('2d');
+    const paint = (cv, im, i, l) => {
+      const ctx = cv.getContext('2d'), [sx, sy] = at(i, l);
       cv.width = cv.height = px;
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(im, i * r.n, 0, r.n, r.n, 0, 0, px, px);
-      IMG.outlineMerc(ctx, info.rings, box, px, px, devicePixelRatio || 1, white ? '#fff' : null);
+      ctx.drawImage(im, sx, sy, r.n, r.n, 0, 0, px, px);
+      IMG.outlineMerc(ctx, info.rings, box, px, px, devicePixelRatio || 1, l ? '#fff' : null);
     };
     const fc = cstrip.querySelectorAll('.crow[data-l="c"] figure[data-i]'), fh = cstrip.querySelectorAll('.crow[data-l="h"] figure[data-i]');
     for (let i = 0; i < r.years.length && i < fc.length; i++) {       // one year after another, oldest first
-      paint(fc[i].querySelector('canvas'), ic, i);
-      if (ih && fh[i]) paint(fh[i].querySelector('canvas'), ih, i, true);
+      paint(fc[i].querySelector('canvas'), ic, i, 0);
+      if (ih && fh[i]) paint(fh[i].querySelector('canvas'), ih, i, 1);
       await new Promise(res => setTimeout(res, 50));
       if (my !== token) return;
     }

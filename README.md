@@ -1,20 +1,26 @@
-# Tree cover change explorer, Australia 2017–2025
+# Tree cover change explorer, Australia 2017-2026
 
 **Site: https://christopherbradley.github.io/tree-change/**
 
-A map of every patch of tree cover gain and loss in the national 2017–2025 Sentinel-2 tree cover maps, with the
-high-resolution imagery captures at each one.
+A map of every group of lasting tree cover gain and loss on Australian cropping and modified-pasture land in the
+national 2017-2026 Sentinel-2 U-Net tree maps, with the high-resolution imagery captures at each one.
 
-- **Groups.** Each outline is a group of canopy cells tracked through the nine yearly 10 m cover maps. Gains are
-  groups whose cover trajectory reads as new planting; losses read as clearing or dieback. This copy holds the
-  209,492 groups of 0.2 ha or more (2.8 million including smaller ones).
+- **Groups.** The rule is that of the national farm tree categories dataset (Bradley, 2026). Each 10 m cell's yearly
+  tree confidence was smoothed with a three-year running median. A gain cell has no trees in every year before the
+  change and trees in every year after it, with at least 3 years on each side. Gain cells count in groups of at least
+  10 touching cells whose mean confidence was 30 or less before the change and 70 or more after it, and groups were
+  dropped where the average confidence of all other farmland within 5 km also rose by 15 or more. A loss is the
+  reverse. This copy holds the 214,303 groups of 0.5 ha or more (2.38 million including smaller ones).
 - **Filters.** Gain or loss, tree group type (riparian, roadside, linear belt, patch edge or core, scattered trees,
-  from the TERN shelter categories), size, cover change, and confidence: the chance that repeat airborne lidar would
-  confirm the change, from a model fitted at 50 repeat-lidar sites.
-- **Each group.** Mapped cover and height 2017–2025 with the imagery dates marked, overlap with other change maps
-  (Hansen, NSW SLATS, NFSWVD, DEA land cover), and every distinct Esri World Imagery Wayback capture, drawn live in the
-  browser. In the ACT, the ACT Government's aerial captures are shown as well.
-- **Feedback** given on the site stays in the visitor's browser; the Feedback menu exports it as a file.
+  from the TERN shelter categories) and size.
+- **Each group.** Mapped cover and height 2017-2026 with the imagery dates marked, the mean tree confidence each
+  year, confidence (the chance that repeat airborne lidar would confirm the change, from a model fitted at 45
+  repeat-lidar sites), and every distinct Esri World Imagery Wayback capture, drawn live in the browser. In the ACT,
+  the ACT Government's aerial captures are shown as well.
+- **Old links** to groups of the site's earlier outlines (December 2026) open the group of this map with the same
+  direction that overlaps them most, or the place on the map when none does.
+- **Feedback** given on the site is sent to the project and kept in the visitor's browser; the Feedback menu exports it
+  as a file.
 
 Imagery: Esri World Imagery Wayback (Esri, Vantor, Earthstar Geographics, and the GIS User Community); ACT Government
 aerial imagery (ACTmapi). Map tiles: PMTiles, drawn with MapLibre GL JS.

@@ -4,7 +4,11 @@
 {
   const G = CFG.groups || {};
   const BLOCKS = G.blocks || [], STATES = G.states || {}, BIG = G.big || 0.2;
-  const KCLS = {1: 'new planting', 2: 'cleared', 3: 'dieback'};
+  // the gain and loss rule of the groups: the website's outlines (no G.rule, the data of 9-14 Dec 2026) or the ESSD paper's
+  // rule (G.rule 'paper', 21 Dec 2026): one class each way, the year of the change, mean tree confidence, no outline shape
+  // and no other change maps
+  const PAPER = G.rule === 'paper';
+  const KCLS = PAPER ? {1: 'lasting gain', 2: 'lasting loss'} : {1: 'new planting', 2: 'cleared', 3: 'dieback'};
   const SHAPE = {1: 'scattered (under 0.2 ha)', 2: 'patch core', 3: 'linear', 4: 'non-linear'};
   const TNAME = {15: 'riparian (trees in gullies)', 1: 'riparian site (planted next to a stream line)', 17: 'roadside trees',
     2: 'roadside site (planted next to a road)', 18: 'linear belt', 19: 'non-linear patch', 13: 'patch edge', 12: 'patch core',
@@ -22,8 +26,9 @@
   // ---------------------------------------------------------------- filters: one line, two tick-list drop-downs and the size
   // "Show" lists loss and gain groups and the site sets (sites/sets.json: outlines such as ACCU planting areas, each
   // with its mapped cover and height); type and size apply to the groups.
-  const F = Object.assign({dirs: [-1, 1], sets: [], types: TGROUPS.map(t => t[0]), min: 0.2, max: 0},
+  const F = Object.assign({dirs: [-1, 1], sets: [], types: TGROUPS.map(t => t[0]), min: BIG, max: 0},
     xfGet());
+  if (!G.small && F.min < BIG) F.min = BIG;          // a size kept from a copy with smaller groups
   let SETS = [];                                     // [{key, title, blurb, n, file, color}]
   const SD = {};                                     // key -> Promise of {title, feats}
   const LOADED = {};                                 // key -> {title, feats} once loaded
@@ -118,7 +123,7 @@
     20, '#a1d99b', 35, '#31a354', 60, '#00592a'];
   const GROUP_LAYERS = ['pt', 'g-fill', 'g-line', 's-fill', 's-line'];
   const sources = {base: {type: 'raster', tiles: [IMG.latestTiles], tileSize: 256, maxzoom: 19, attribution: IMG.ESRI_CREDIT}};
-  if (G.tiles) sources.grp = {type: 'vector', url: 'pmtiles://' + abs(G.tiles), attribution: 'Tree change groups: Sentinel-2 U-Net maps 2017–2025'};
+  if (G.tiles) sources.grp = {type: 'vector', url: 'pmtiles://' + abs(G.tiles), attribution: 'Tree change groups: Sentinel-2 U-Net maps 2017-' + LASTY};
   if (G.pts) sources.pts = {type: 'vector', url: 'pmtiles://' + abs(G.pts)};
   if (G.small) sources.sm = {type: 'vector', url: 'pmtiles://' + abs(G.small)};
   const layers = [{id: 'base', type: 'raster', source: 'base'}];
@@ -190,7 +195,9 @@
     map.on('mouseenter', id, () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; });
   }
+  let oldMark = null;                                // where an old link's group was (oldLink)
   function setSel(p) {
+    if (oldMark) { oldMark.remove(); oldMark = null; }
     if (!p || p.kind !== 'd') showDrawn(null);
     const f = p && p.kind !== 's' && p.kind !== 'd' ? ['all', ['==', ['get', 'b'], p.b], ['==', ['get', 'o'], p.o]] : NONE;
     for (const id of present(['sel-g', 'sel-s'])) map.setFilter(id, f);
@@ -214,7 +221,7 @@
   function legend() {
     const sets = SETS.filter(s => F.sets.includes(s.key));
     $('legend').innerHTML = (groupsOn() ? `<div class="lgbar"></div><div class="lglab"><span>−60</span><span>loss</span><span>0</span><span>gain</span><span>+60</span></div>
-      <div class="lgcap">cover change 2017–19 → 2023–25 (%)</div>` : '') +
+      <div class="lgcap">cover change 2017-19 → ${AFTER} (%)</div>` : '') +
       sets.map(s => `<div class="lgsite"><span style="border-color:${s.color}"></span>${esc(s.title)}</div>`).join('');
     $('legend').hidden = !groupsOn() && !sets.length;
   }
@@ -255,8 +262,10 @@
   function intro() {
     showRv(false);
     side.innerHTML = `<div class="xintro"><h2>Every mapped patch of tree gain and loss</h2>
-      <p>Coloured outlines are groups of canopy whose cover rose (green) or fell (red) between 2017–19 and 2023–25 in the
-      national Sentinel-2 maps. Click one to see every high-resolution image of it since 2010, its mapped cover and
+      <p>${PAPER ? `Coloured outlines are groups of 10 m cells with a lasting gain or loss of tree cover from 2017 to ${LASTY} in
+      the national Sentinel-2 U-Net maps, on cropping and modified-pasture land, by the rule of the national farm tree
+      categories dataset. Green outlines gained cover and red ones lost it.` : `Coloured outlines are groups of canopy whose cover rose (green) or fell (red) between 2017-19 and ${AFTER} in the
+      national Sentinel-2 maps, on cropping and modified-pasture land (NLUM 2020–21).`} Click one to see every high-resolution image of it since 2010, its mapped cover and
       height, and to say whether the map is right.</p>
       <p>The → arrow under the images goes to the closest group you have not seen yet (tick <i>random</i> to jump anywhere
       in Australia instead), and ← goes back. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves your answer and goes to the next group.</p>
@@ -265,9 +274,10 @@
       ${listMode() ? '<p><button type="button" id="startsites" class="primary">Start with the first site</button></p>' : ''}
       <p><b>Your own area.</b> <i>Draw an area</i> (above) lets you outline any paddock or patch and see its imagery and
       mapped cover and height.</p>
-      <p class="muted">The <a href="gallery.html">gallery</a> has 1,200 examples to scroll through.</p></div>`;
+      ${nGallery() ? `<p class="muted">The <a href="gallery.html">gallery</a> has ${nGallery().toLocaleString('en-AU')} examples to scroll through.</p>` : ''}</div>`;
     const b = $('startsites'); if (b) b.addEventListener('click', () => step(1));
   }
+  function nGallery() { return (CFG.sets || []).reduce((t, x) => t + (x.nChange != null ? x.nChange : x.n || 0), 0); }
   function showRv(on) {
     rv.hidden = !on;
     rv.parentElement.classList.toggle('rvon', on);
@@ -334,24 +344,22 @@
     pictures(my);
   }
   function parse(r) {
-    const [c, h, y, st, sh, lon, lat, hl, sl, n0, n1, e0, e1, rings] = r;
-    return {c: series(c), h: series(h).map(v => v == null ? null : v / 10), y, st, sh, lon, lat, hl, sl, n0, n1, e0, e1,
+    const [c, h, y, st, sh, lon, lat, hl, sl, n0, n1, e0, e1, rings, conf] = r;
+    return {conf: conf ? series(conf) : null, c: series(c), h: series(h).map(v => v == null ? null : v / 10), y, st, sh, lon, lat, hl, sl, n0, n1, e0, e1,
       rings: (rings || []).map(decode)};
   }
   function head(p) {
     const dir = p.d > 0 ? 'Gain' : 'Loss';
-    return `<div class="ghead"><div class="badge" style="background:${dcColor(p.dc)};color:${Math.abs(p.dc) > 30 ? '#fff' : '#111'}"
-      title="Cover change, mean 2023–25 minus mean 2017–19 (%)">${p.dc > 0 ? '+' : '−'}${Math.abs(p.dc)}%</div>
-      <div class="gmain"><div class="gt">${dir} <span class="muted">· mapped ${esc(KCLS[p.k] || '')}</span></div>
+    const what = !PAPER ? `mapped ${esc(KCLS[p.k] || '')}` : info && info.y ? `${p.d > 0 ? 'trees from' : 'no trees from'} ${info.y}` : '';
+    return `<div class="ghead"><div class="gmain"><div class="gt">${dir} <span class="muted">${what ? '· ' + what : ''}</span></div>
       <div class="gsub">${esc(TNAME[p.t] || 'type unknown')} · ${fmtHa(p.a)}${info ? ' · ' + esc(STATES[info.st] || '') : ''}</div></div>
-      <div class="gconf" title="Chance that repeat lidar would confirm this change (see About)"><b>${p.p}%</b><span>confidence</span></div></div>`;
+      ${dhBadge(info ? heightChange(info.h) : null, !info)}</div>`;
   }
   function headSite(I) {
-    const s = I.site, S = SETS.find(x => x.key === cur.set) || {}, dc = s.dc;
-    return `<div class="ghead"><div class="badge" style="background:${dc == null ? '#888' : dcColor(dc)};color:${dc != null && Math.abs(dc) > 30 ? '#fff' : '#111'}"
-      title="Mapped cover change, mean 2023–25 minus mean 2017–19 (%)">${dc == null ? '–' : `${dc > 0 ? '+' : dc < 0 ? '−' : ''}${Math.abs(dc)}%`}</div>
-      <div class="gmain"><div class="gt">${esc(s.name)} <span class="muted">· <span class="sitedot" style="border-color:${S.color || '#888'}"></span>${esc(S.title || '')}</span></div>
-      <div class="gsub">${s.sub ? esc(s.sub) + ' · ' : ''}${fmtHa(s.ha)}</div></div></div>`;
+    const s = I.site, S = SETS.find(x => x.key === cur.set) || {};
+    return `<div class="ghead"><div class="gmain"><div class="gt">${esc(s.name)} <span class="muted">· <span class="sitedot" style="border-color:${S.color || '#888'}"></span>${esc(S.title || '')}</span></div>
+      <div class="gsub">${s.sub ? esc(s.sub) + ' · ' : ''}${fmtHa(s.ha)}</div></div>
+      ${dhBadge(heightChange(I.h))}</div>`;
   }
   function renderSite() {
     const I = info, s = I.site, f = FB.get(fbSet(cur), fbSid(cur)) || {};
@@ -378,10 +386,12 @@
     if (I.n0 != null) cmp.push(['NFSWVD woody 2017 → 2023', `${I.n0}% → ${I.n1}%`]);
     if (I.e0 != null) cmp.push(['DEA woody 2017–19 → 2023–25', `${I.e0}% → ${I.e1}%`]);
     side.innerHTML = head(p) + `
-      <div class="gfacts"><span>Patch category <b>${esc(SHAPE[p.s] || '')}</b></span></div>
+      <div class="gfacts">${PAPER ? (I.conf ? `<span title="Mean tree confidence (0-100) of the group's cells each year from 2017 to ${LASTY}">Tree confidence <b>${I.conf.map(v => v == null ? '-' : Math.round(v)).join(' ')}</b></span>` : '')
+        : `<span>Patch category <b>${esc(SHAPE[p.s] || '')}</b></span>`}
+        <span title="Chance that repeat lidar would confirm this change (see About)">Confidence <b>${p.p}%</b></span></div>
       <div class="charts" id="charts"></div>
       ${fbForm(f, (p.d > 0 ? 'gain' : 'loss'))}
-      <details class="cmp"><summary>Other maps over this group</summary>${cmp.length ? cmp.map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('') : '<p class="muted">None cover it.</p>'}</details>
+      <details class="cmp"${PAPER ? ' hidden' : ''}><summary>Other maps over this group</summary>${cmp.length ? cmp.map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('') : '<p class="muted">None cover it.</p>'}</details>
       <div class="links">${I.sh ? `<a href="gallery.html#national/${esc(I.sh)}">Imagery sheet ${esc(I.sh)}</a>` : ''}
         <a href="${esc(waybackLink(I.lat, I.lon))}" target="_blank" rel="noopener">Wayback app</a>
         <a href="${esc(gmapsLink(I.lat, I.lon))}" target="_blank" rel="noopener">Google Maps</a>
@@ -393,7 +403,7 @@
     coverCaptions();
     const el = $('charts'); if (!el || !info) return;
     const marks = caps.filter(c => !c.hidden && !c.dup && !c.wait && c.dated !== false).map(c => ({date: c.date, kind: c.src}));
-    el.innerHTML = seriesSVG(info.c, {label: 'Mapped cover', unit: '%', max: 100, color: 'var(--cover)', marks, change: info.y}) +
+    el.innerHTML = seriesSVG(info.c, {label: 'Mapped cover', unit: '%', max: coverMax(info.c), color: 'var(--cover)', marks, change: info.y}) +
       seriesSVG(info.h, {label: info.hLabel || 'Mapped height', unit: ' m', color: 'var(--height)', marks, change: info.y});
   }
   // the largest square size at which n pictures fit the grid area
@@ -433,18 +443,18 @@
   }
   addEventListener('resize', () => { if (!rv.hidden) fit(); });
   // ---------------------------------------------------------------- the mapped cover and height strip
-  // Once a group's pictures are drawn, two rows of squares above the bottom bar fill in, one square per year 2017-2025:
+  // Once a group's pictures are drawn, two rows of squares above the bottom bar fill in, one square per year of the maps:
   // the mapped tree cover, and under it the mapped canopy height, over the same square view as the pictures, so the
   // lines in the charts can be traced back to the maps. In the local preview serve.py draws them from the national maps
   // on gadi (/api/cover); on the public site the project's Apps Script has Earth Engine draw them from its copies of the
-  // maps (?strip=, one picture of 18 frames stacked top to bottom; height in whole metres there). The empty rows are
+  // maps (?strip=, one picture with every year's frames stacked top to bottom). The empty rows are
   // laid out when a group opens, so the pictures keep their size.
-  const CYEARS = [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025];
+  const CYEARS = MAPYEARS;
   const STRIP_URL = CFG.statsUrl || CFG.feedbackUrl || '';
   let serverNoCover = false, eeOff = false;          // serve.py without rasterio; an Apps Script without ?strip= yet
   const coverSource = () => FB.state().server && !serverNoCover ? 'server' : STRIP_URL && !eeOff ? 'ee' : null;
   const COVER_TITLE = cstrip.title;
-  const coverSize = () => Math.max(30, Math.min(84, Math.floor(((rv.clientWidth || innerWidth) - 40 - 9 * 6 - 64) / 9),
+  const coverSize = () => Math.max(30, Math.min(84, Math.floor(((rv.clientWidth || innerWidth) - 40 - CYEARS.length * 6 - 64) / CYEARS.length),
     Math.floor((rv.clientHeight || innerHeight) * 0.09)));
   const fmtH = v => v == null ? '' : `${v < 10 ? Math.round(v * 10) / 10 : Math.round(v)} m`;
   function coverReset() {
@@ -483,7 +493,7 @@
         const a = await fetch('api/cover?box=' + q, {cache: 'no-store'});
         r = a.status === 501 ? {off: true} : await a.json();
       } else {
-        const t = await (await fetch(`${STRIP_URL}?strip=${q}`)).text();
+        const t = await (await fetch(`${STRIP_URL}?strip=${q}&last=${LASTY}`)).text();
         try { r = JSON.parse(t); } catch (e) { r = {off: true}; }       // a plain-text answer: no strip in that script yet
       }
     } catch (e) { r = {error: src === 'ee' ? 'the project\'s web service did not answer' : String(e.message || e)}; }
@@ -501,9 +511,9 @@
     if (r.error || !(r.png || r.url)) return fail(/no map/i.test(r.error || 'no map') ? 'No mapped cover or height here.' : `No mapped cover here (${r.error}).`);
     const load = u => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u; });
     // where each year's frame is: serve.py sends a picture per layer with the years side by side, Earth Engine one
-    // picture with the 9 cover then the 9 height frames top to bottom
+    // picture with the frames top to bottom: r.frames gives each layer's rows, else the cover years then the height years
     let ic, ih, at;
-    if (r.url) { ic = ih = await load(r.url); at = (i, l) => [0, (l * 9 + i) * r.n]; }
+    if (r.url) { ic = ih = await load(r.url); at = (i, l) => [0, (r.frames ? r.frames[l ? 'h' : 'c'][i] : l * r.years.length + i) * r.n]; }
     else {
       [ic, ih] = await Promise.all([load('data:image/png;base64,' + r.png), r.hpng ? load('data:image/png;base64,' + r.hpng) : null]);
       at = i => [i * r.n, 0];
@@ -519,9 +529,11 @@
       IMG.outlineMerc(ctx, info.rings, box, px, px, devicePixelRatio || 1, l ? '#fff' : null);
     };
     const fc = cstrip.querySelectorAll('.crow[data-l="c"] figure[data-i]'), fh = cstrip.querySelectorAll('.crow[data-l="h"] figure[data-i]');
-    for (let i = 0; i < r.years.length && i < fc.length; i++) {       // one year after another, oldest first
-      paint(fc[i].querySelector('canvas'), ic, i, 0);
-      if (ih && fh[i]) paint(fh[i].querySelector('canvas'), ih, i, 1);
+    for (let i = 0; i < r.years.length; i++) {                        // one year after another, oldest first
+      const k = CYEARS.indexOf(+r.years[i]);
+      if (k < 0) continue;
+      paint(fc[k].querySelector('canvas'), ic, i, 0);
+      if (ih && fh[k]) paint(fh[k].querySelector('canvas'), ih, i, 1);
       await new Promise(res => setTimeout(res, 50));
       if (my !== token) return;
     }
@@ -805,7 +817,7 @@
     const U = CFG.statsUrl || CFG.feedbackUrl;
     if (!U) return {error: 'Mapped cover and height of drawn areas need the project\'s web service, which this copy of the site does not have.'};
     try {
-      const r = await fetch(`${U}?poly=${encodeURIComponent(poly)}`);
+      const r = await fetch(`${U}?poly=${encodeURIComponent(poly)}&last=${LASTY}`);
       const t = await r.text();
       try { return JSON.parse(t); } catch (e) { return {error: 'The project\'s web service does not do drawn areas yet.'}; }
     } catch (e) { return {error: 'The project\'s web service did not answer.'}; }
@@ -842,6 +854,11 @@
     if (opt.overlay !== false) showRv(true); else $('rvshow').hidden = false;
     if (opt.fly) map.fitBounds(b, {padding: flyPad(), maxZoom: 17, duration: 0});
     info.inside = groupsInside(ring);
+    map.once('idle', () => {                           // opened from a link, the groups are only on the map once it has loaded
+      if (my !== token) return;
+      info.inside = groupsInside(ring);
+      if ($('drawnin')) $('drawnin').textContent = insideText(info.inside);
+    });
     render();
     pictures(my);
     const r = await areaStats(cur.id);
@@ -849,18 +866,16 @@
     if (r && r.c) { info.c = r.c; info.h = r.h; info.stats = r.source || 'ok'; } else info.stats = {error: (r && r.error) || 'no answer'};
     render();
   }
+  const insideText = n => ['gain', 'loss'].map(d => `${n[d]} ${d}${n[d] ? ` (${fmtHa(n.ha[d])})` : ''}`).join(', ');
   function renderDrawn() {
-    const I = info, f = FB.get(fbSet(cur), fbSid(cur)) || {}, ok = I.c && I.c.length && I.c[0] != null;
-    const dc = ok && !I.c.slice(0, 3).concat(I.c.slice(-3)).includes(null)
-      ? Math.round((I.c.slice(-3).reduce((a, v) => a + v, 0) - I.c.slice(0, 3).reduce((a, v) => a + v, 0)) / 3 * 10) / 10 : null;
+    const I = info, f = FB.get(fbSet(cur), fbSid(cur)) || {};
     const n = I.inside || {gain: 0, loss: 0, ha: {}};
     const st = I.stats === 'loading' ? '<p class="muted">Working out the mapped cover and height…</p>'
       : I.stats && I.stats.error ? `<p class="muted">${esc(I.stats.error)}</p>` : '';
-    side.innerHTML = `<div class="ghead"><div class="badge" style="background:${dc == null ? '#888' : dcColor(dc)};color:${dc != null && Math.abs(dc) > 30 ? '#fff' : '#111'}"
-      title="Mapped cover change, mean 2023–25 minus mean 2017–19 (%)">${dc == null ? '–' : `${dc > 0 ? '+' : dc < 0 ? '−' : ''}${Math.abs(dc)}%`}</div>
-      <div class="gmain"><div class="gt">Your area <span class="muted">· drawn</span></div>
-      <div class="gsub">${fmtHa(I.km2 * 100)} · ${ring2txt(cur.ring)}</div></div></div>
-      <div class="gfacts"><span>Mapped groups in this area <b>${n.gain} gain${n.gain ? ` (${fmtHa(n.ha.gain)})` : ''}, ${n.loss} loss${n.loss ? ` (${fmtHa(n.ha.loss)})` : ''}</b></span></div>
+    side.innerHTML = `<div class="ghead"><div class="gmain"><div class="gt">Your area <span class="muted">· drawn</span></div>
+      <div class="gsub">${fmtHa(I.km2 * 100)} · ${ring2txt(cur.ring)}</div></div>
+      ${dhBadge(I.h ? heightChange(I.h) : null, I.stats === 'loading')}</div>
+      <div class="gfacts"><span>Mapped groups in this area <b id="drawnin">${insideText(n)}</b></span></div>
       ${st}<div class="charts" id="charts"></div>
       ${fbForm(f, fbMapped(cur))}
       <div class="links"><a href="#" id="copylink">Copy a link to this area</a>
@@ -870,7 +885,7 @@
       e.preventDefault();
       navigator.clipboard && navigator.clipboard.writeText(location.href).then(() => { e.target.textContent = 'Link copied'; }, () => { /* */ });
     });
-    if (ok) drawCharts();
+    if (I.c && I.c.length) drawCharts();
     wireForm();
   }
   const ring2txt = ring => `${ring.length} corners`;
@@ -993,16 +1008,24 @@
   function about() {
     const c = G.confidence || {};
     const cal = (c.calibration || []).map(b => `${b.bin.replace(/[(\]]/g, '').replace(', ', '–')}: ${Math.round(b.confirmed * 100)}% confirmed (${b.n})`).join('; ');
+    const counts = `${G.n ? `${G.n.toLocaleString()} groups are mapped` : ''}${G.nBig ? `, ${G.nBig.toLocaleString()} of them ${BIG} ha or more` : ''}`;
     $('aboutbody').innerHTML = `<h2 id="abouth">About this map</h2>
-      <p><b>Groups.</b> Each outline is a group of canopy cells tracked through the 2017–2025 national Sentinel-2 cover maps
+      ${PAPER ? `<p><b>Groups.</b> The rule is that of the national farm tree categories dataset (Bradley, 2026), on the
+      2017-${LASTY} national Sentinel-2 U-Net maps of cropping and modified-pasture land. Each 10 m cell's yearly tree confidence was smoothed with a three-year running median. A gain
+      cell has no trees in every year before the change and trees in every year after it, with at least 3 years on each side.
+      Gain cells count in groups of at least 10 touching cells whose mean confidence was 30 or less before the change and 70
+      or more after it. Groups were dropped where the average confidence of all other farmland within 5 km also rose by 15
+      or more, to leave out greening across whole landscapes. A loss is the reverse. ${counts}.</p>
+      <p><b>Colour</b> is the change in mapped cover from 2017-19 to ${AFTER}. The rule itself works on tree confidence, so
+      some groups are pale.</p>` : `<p><b>Groups.</b> Each outline is a group of canopy cells tracked through the 2017-${LASTY} national Sentinel-2 cover maps
       (Justin Borevitz's multi-year outlines). A group is mapped as a gain when its trajectory reads as new planting, and as
-      a loss when it reads as clearing or dieback (shown together as loss). ${G.n ? `${G.n.toLocaleString()} groups are mapped` : ''}${G.nBig ? `, ${G.nBig.toLocaleString()} of them ${BIG} ha or more` : ''}.</p>
+      a loss when it reads as clearing or dieback (shown together as loss). ${counts}.</p>`}
       <p><b>Type</b> is the TERN shelter category of most of the group's tree cells (loss groups in 2017, gain groups in 2025);
       a group is riparian or roadside when 30% or more of its tree cells are. Gain groups with no trees in the 2025 categories
       take the planting site's position from the 2017 opportunity layer.</p>
       <p><b>Confidence</b> is the chance that repeat airborne lidar would confirm the change (lidar cover moving 20 % or more in
       the mapped direction), from a logistic model of cover change, area and direction fitted on ${c.n || '–'} mapped groups at
-      ${c.sites || '–'} repeat-lidar sites and in the ACT (area under the ROC curve ${c.auc_site_cv || '–'} with whole sites held out).
+      ${c.sites || '–'} repeat-lidar sites${PAPER ? '' : ' and in the ACT'} (area under the ROC curve ${c.auc_site_cv || '–'} with whole sites held out).
       Calibration: ${esc(cal)}.</p>
       <p><b>Imagery.</b> Captures are read live from Esri World Imagery Wayback (${esc(IMG.ESRI_CREDIT)}) and, in the ACT, from the
       ACT Government's aerial imagery (ACTmapi). Captures that look cloudy or empty are folded away. Each picture carries its
@@ -1038,10 +1061,29 @@
     const m = location.hash.match(/^#g=([^:]+):(\d+)\/([-\d.,]+)/);
     if (!m) return false;
     const b = BLOCKS.indexOf(m[1]), v = m[3].split(',').map(Number);
+    if (b < 0 && G.legacy) { oldLink(m[1], +m[2], v); return true; }
     if (b < 0 || v.length < 7) return false;
     if (!F.dirs.includes(v[0])) { F.dirs.push(v[0]); showChecklist(); applyFilter(); }
     open({b, o: +m[2], d: v[0], k: v[1], s: v[2], t: v[3], a: v[4], dc: v[5], p: v[6]}, {fly: true});
     return true;
+  }
+  // an old link (#g=<block>:<id>/...) to a group of the map's earlier outlines: the group of this map of the same
+  // direction that overlaps it most (legacy_links.py), or else its place on the map
+  async function oldLink(block, o, v) {
+    let L = null;
+    try { const r = await fetch(`${G.legacy}/${encodeURIComponent(block)}.json`); L = r.ok ? await r.json() : null; } catch (e) { /* */ }
+    const e = L && L[o];
+    if (e && e.length >= 9) {
+      const p = {b: e[0], o: e[1], d: e[2], k: e[3], s: e[4], t: e[5], a: e[6], dc: e[7], p: e[8]};
+      if (!F.dirs.includes(p.d)) { F.dirs.push(p.d); showChecklist(); applyFilter(); }
+      open(p, {fly: true});
+      return;
+    }
+    history.replaceState(null, '', location.pathname + location.search);
+    intro();
+    if (e && e.length === 2) { map.jumpTo({center: e, zoom: 15}); oldMark = new maplibregl.Marker({color: '#ffd400'}).setLngLat(e).addTo(map); }
+    side.insertAdjacentHTML('afterbegin', `<p class="muted">This link was to a ${v[0] > 0 ? 'gain' : 'loss'} group of the map's
+      earlier outlines. ${e ? `No ${v[0] > 0 ? 'gain' : 'loss'} group of ${BIG} ha or more overlaps it now, so the map shows its place.` : 'That group is not on this map.'}</p>`);
   }
   initHeader('explore');
   const ready = loadSets().then(() => { buildFilters(); legend(); if (F.sets.length) showSets(F.sets, false); });

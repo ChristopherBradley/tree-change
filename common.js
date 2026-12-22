@@ -57,27 +57,49 @@ function dcColor(v) {
   }
   return 'rgb(0,89,42)';
 }
+// the maps' years (config.js; nine years to 2025 where it does not say) and the last three as text, e.g. 2024-26
+const MAPYEARS = ((window.SITE_CONFIG || {}).years || [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025]).map(Number);
+const LASTY = MAPYEARS[MAPYEARS.length - 1], AFTER = `${LASTY - 2}-${String(LASTY).slice(2)}`;
 function dcBadge(v, small) {
   if (v == null || isNaN(v)) return '';
   const r = Math.round(v);
-  return `<span class="dcb${small ? ' sm' : ''}" style="background:${dcColor(r)};color:${Math.abs(r) > 30 ? '#fff' : '#111'}" title="Cover change, mean 2023–25 minus mean 2017–19 (%)">${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}%</span>`;
+  return `<span class="dcb${small ? ' sm' : ''}" style="background:${dcColor(r)};color:${Math.abs(r) > 30 ? '#fff' : '#111'}" title="Cover change, mean ${AFTER} minus mean 2017-19 (%)">${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}%</span>`;
+}
+// mapped height change (m): mean of the last three years minus mean 2017-19 of a yearly series in metres (null when a window is empty)
+function heightChange(h) {
+  if (!h || h.length < 6) return null;
+  const mean = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((t, x) => t + x, 0) / v.length : null; };
+  const a = mean(h.slice(0, 3)), b = mean(h.slice(-3));
+  return a == null || b == null ? null : b - a;
+}
+// the height change as the panel's badge, on the cover change's red-green scale (full colour at 12 m)
+function dhBadge(dh, waiting) {
+  if (dh == null || isNaN(dh)) return `<div class="badge dh none" title="Mapped height change, mean ${AFTER} minus mean 2017-19">${waiting ? '…' : '–'}</div>`;
+  const r = Math.abs(dh) < 10 ? Math.round(dh * 10) / 10 : Math.round(dh);
+  return `<div class="badge dh" style="background:${dcColor(r * 5)};color:${Math.abs(r) > 6 ? '#fff' : '#111'}"
+    title="Mapped height change, mean ${AFTER} minus mean 2017-19">${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r).toFixed(Math.abs(r) < 10 ? 1 : 0)} m</div>`;
+}
+// top of the cover chart's y-axis: the smallest of 10, 20 ... 100 % that holds the series
+function coverMax(vals) {
+  const m = Math.max(0, ...(vals || []).filter(v => v != null));
+  return [10, 20, 30, 40, 50, 60, 80, 100].find(s => s >= m) || 100;
 }
 function fmtHa(a) { return a == null ? '' : a < 0.1 ? `${Math.round(a * 10000)} m²` : a < 10 ? `${a.toFixed(2)} ha` : `${Math.round(a)} ha`; }
 
-// a yearly series 2017-2025 as a small chart: year ticks, the before and after windows shaded, imagery captures as
+// a yearly series from 2017 (nine values to 2025, ten to 2026) as a small chart: year ticks, the before and after windows shaded, imagery captures as
 // marks on the time axis (marks: [{date: 'YYYY-MM-DD' or 'YYYY-MM', kind: 'esri' | 'act'}]), the change year
 function seriesSVG(vals, o) {
   o = o || {};
   // the time axis reaches back to the earliest imagery capture (from 2014), so captures before the maps show too
   const first = Math.min(...(o.marks || []).map(m => +String(m.date || '').slice(0, 4)).filter(v => v >= 2010), 2017);
-  const Y0 = Math.max(2014, first), Y1 = 2026, S0 = 2017, W = 460, H = 104, L = 30, Rr = 8, T = 16, B = 30;
+  const S0 = 2017, Y0 = Math.max(2014, first), Y1 = Math.max(2026, S0 + (vals || []).length), S1 = S0 + (vals || []).length, W = 460, H = 104, L = 30, Rr = 8, T = 16, B = 30;
   const ok = (vals || []).filter(v => v != null);
   if (!ok.length) return '';
   const max = o.max || Math.max(5, Math.ceil(Math.max(...ok) / 5) * 5);
   const x = t => L + (t - Y0) / (Y1 - Y0) * (W - L - Rr), y = v => T + (1 - v / max) * (H - T - B);
   const parts = [];
   parts.push(`<rect x="${x(2017)}" y="${T}" width="${x(2020) - x(2017)}" height="${H - T - B}" class="band"/>`,
-    `<rect x="${x(2023)}" y="${T}" width="${x(2026) - x(2023)}" height="${H - T - B}" class="band"/>`);
+    `<rect x="${x(S1 - 3)}" y="${T}" width="${x(S1) - x(S1 - 3)}" height="${H - T - B}" class="band"/>`);
   for (const v of [0, max / 2, max]) parts.push(`<line x1="${L}" x2="${W - Rr}" y1="${y(v)}" y2="${y(v)}" class="grid"/>`,
     `<text x="${L - 4}" y="${y(v) + 4}" class="ytk">${Math.round(v)}</text>`);
   for (let yr = Y0; yr < Y1; yr++) parts.push(`<line x1="${x(yr)}" x2="${x(yr)}" y1="${H - B}" y2="${H - B + 4}" class="tk"/>`,
@@ -96,7 +118,7 @@ function seriesSVG(vals, o) {
   for (const sg of segs) parts.push(`<polyline points="${sg.join(' ')}" style="stroke:${o.color || 'var(--cover)'}"/>`);
   vals.forEach((v, i) => { if (v != null) parts.push(`<circle cx="${x(S0 + i + 0.5).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.6" style="fill:${o.color || 'var(--cover)'}"><title>${S0 + i}: ${v}${o.unit || ''}</title></circle>`); });
   parts.push(`<text x="${L}" y="11" class="lab">${esc(o.label || '')}${o.unit ? ` (${esc(o.unit.trim())})` : ''}</text>`);
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || '')} 2017 to 2025">${parts.join('')}</svg>`;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || '')} 2017 to ${S1 - 1}">${parts.join('')}</svg>`;
 }
 
 // the feedback form (detail views of both pages)
@@ -114,7 +136,7 @@ function fbForm(f, mapped) {
     <div class="saved" id="fbsaved">${f.updated ? 'Saved ' + new Date(f.updated).toLocaleString() : ''}</div></form>`;
 }
 
-// cover 2017-2025 as a small line (0-100 %)
+// yearly cover as a small line (0-100 %)
 function spark(c, w, h) {
   const W = w || 96, H = h || 24, n = c.length - 1;
   const pts = c.map((y, i) => y == null ? null : `${(i * W / n).toFixed(1)},${(H - y / 100 * H).toFixed(1)}`).filter(Boolean);
@@ -288,7 +310,7 @@ function initHeader(active) {
       <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="2" width="11" height="11" rx="2" fill="var(--loss)"/>
       <rect x="15" y="15" width="11" height="11" rx="2" fill="var(--gain)"/><rect x="15" y="2" width="11" height="11" rx="2" fill="var(--canopy)"/>
       <rect x="2" y="15" width="11" height="11" rx="2" fill="var(--canopy)"/></svg></a>
-      <div><div class="title">Tree cover change 2017–2025</div><div class="sub">Mapped gain and loss of tree cover, beside the high-resolution imagery</div></div></div>
+      <div><div class="title">Tree cover change 2017-${LASTY}</div><div class="sub">Mapped gain and loss of tree cover, beside the high-resolution imagery</div></div></div>
     <nav><a href="explore.html" class="${active === 'explore' ? 'on' : ''}">Explorer</a>${(CFG.sets || []).length ? `<a href="gallery.html" class="${active === 'gallery' ? 'on' : ''}">Gallery</a>` : ''}
       ${CFG.eeApp ? `<a href="${esc(CFG.eeApp)}" target="_blank" rel="noopener">Change map ↗</a>` : ''}</nav>
     <div class="fbbar"><span id="fbstat" class="pill" role="status"></span>

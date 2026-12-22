@@ -265,7 +265,7 @@
     const lid = d.lidar && d.lidar.some(x => x != null) ? `<div class="kv"><span>Lidar cover 2015 / 2020 / 2025</span><b>${d.lidar.map(x => fmt(x, '%')).join(' / ')}</b></div>` : '';
     const marks = d.dates.filter(Boolean).map(x => ({date: x, kind: 'esri'}));
     return `<div class="dhead">${dcBadge(d.dC)}<span class="chip ${dirOf(d.dir)}">${esc(dirName(d))}</span><h2 id="dtitle">${esc(d.sid)}</h2><span class="muted">${esc([d.cls, d.shape, d.state].filter(Boolean).join(' · '))}</span></div>
-      <div class="charts">${seriesSVG(d.cover, {label: 'Mapped cover', unit: '%', max: 100, color: 'var(--cover)', marks})}
+      <div class="charts">${seriesSVG(d.cover, {label: 'Mapped cover', unit: '%', max: coverMax(d.cover), color: 'var(--cover)', marks})}
         ${d.height ? seriesSVG(d.height, {label: 'Mapped height', unit: ' m', color: 'var(--height)', marks}) : ''}</div>
       <p class="muted small">Triangles mark the imagery captures on this sheet; grey bands are the years the cover change compares (2017–19 and 2023–25).</p>
       ${d.ha != null ? `<div class="kv"><span>Area${d.width != null ? ' · width' : ''}</span><b>${d.ha} ha${d.width != null ? ` · ${(d.width * 10).toFixed(0)} m` : ''}</b></div>` : ''}

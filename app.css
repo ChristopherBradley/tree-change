@@ -187,6 +187,7 @@ svg.chart .mkl{stroke-width:1;stroke-dasharray:1 3;opacity:.7}svg.chart .mkl.esr
 .ghead{display:flex;gap:12px;align-items:center}
 .ghead .badge{font-size:26px;font-weight:700;border-radius:10px;padding:6px 12px;font-variant-numeric:tabular-nums;border:1px solid rgba(0,0,0,.15);min-width:92px;text-align:center}
 .gmain{flex:1}.gt{font-size:19px;font-weight:700}.gsub{font-size:14px;color:var(--muted)}
+.ghead .badge.dh{white-space:nowrap}.ghead .badge.none{background:#eee;color:#888}
 .gconf{display:grid;text-align:center;line-height:1.1;color:var(--muted)}.gconf b{font-size:15px;font-weight:600}.gconf span{font-size:11px}
 .gfacts{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:14px;color:var(--muted)}.gfacts b{color:var(--ink);font-weight:600}
 .gid{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums}

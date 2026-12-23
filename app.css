@@ -34,16 +34,6 @@ kbd{font:600 12px/1 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(-
 .fbbar{display:flex;gap:8px;align-items:center;position:relative}
 .pill{font-size:13px;padding:4px 10px;border-radius:99px;background:var(--soft);color:var(--muted);white-space:nowrap}
 .pill.server{color:var(--right)}.pill.preview{background:#fff3cd;color:#7a5600;font-weight:600}.pill.retry{color:var(--wrong)}
-.menu summary{cursor:pointer;list-style:none;padding:8px 12px;border:1px solid var(--line);border-radius:8px;font-weight:600}
-.menu summary::-webkit-details-marker{display:none}
-.menubody{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:min(340px,92vw);background:var(--card);border:1px solid var(--line);
-  border-radius:10px;padding:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);display:grid;gap:10px}
-.menubody label{display:grid;gap:4px;font-size:14px;color:var(--muted)}
-.menubody input[type=text]{padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:16px}
-.menubody button,.menubody .file{padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft);cursor:pointer;font-weight:600;color:var(--ink);text-align:left}
-.menubody .file input{display:block;margin-top:6px;font-size:13px}
-.menubody textarea{width:100%;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);resize:vertical;color:var(--ink);font-family:inherit}
-#sugm .menubody{width:min(420px,92vw)}
 .hint{font-size:13px;color:var(--muted);margin:0}
 
 /* intro, tabs, filter strip */

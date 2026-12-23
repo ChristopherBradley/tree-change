@@ -19,8 +19,7 @@ national 2017-2026 Sentinel-2 U-Net tree maps, with the high-resolution imagery 
   the ACT Government's aerial captures are shown as well.
 - **Old links** to groups of the site's earlier outlines (December 2026) open the group of this map with the same
   direction that overlaps them most, or the place on the map when none does.
-- **Feedback** given on the site is sent to the project and kept in the visitor's browser; the Feedback menu exports it
-  as a file.
+- **Feedback** given on the site is sent to the project and kept in the visitor's browser.
 
 Imagery: Esri World Imagery Wayback (Esri, Vantor, Earthstar Geographics, and the GIS User Community); ACT Government
 aerial imagery (ACTmapi). Map tiles: PMTiles, drawn with MapLibre GL JS.

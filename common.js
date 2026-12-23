@@ -268,41 +268,16 @@ const FB = (() => {
     return r && !r.cleared ? r : null;
   }
   function all() { return Object.values(recs).filter(r => !r.cleared); }
-  function exportJSON() {
-    const body = JSON.stringify({app: 'tree-change-explorer', exported: new Date().toISOString(),
-      reviewer: ls.get(NAME, '') || '', records: Object.values(recs)}, null, 1);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([body], {type: 'application/json'}));
-    const t = new Date(), p = n => String(n).padStart(2, '0');
-    a.download = `tree_change_feedback_${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}_${p(t.getHours())}${p(t.getMinutes())}.json`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  }
-  async function importFile(file) {
-    const txt = await file.text();
-    let list = [];
-    try {
-      const j = JSON.parse(txt);
-      list = Array.isArray(j) ? j : (j && j.set && j.sid ? [j] : (j.records || []));   // one record, or an export
-    } catch (e) { list = txt.split('\n').filter(l => l.trim()).map(l => { try { return JSON.parse(l); } catch (e2) { return null; } }); }
-    list = list.filter(r => r && r.set && r.sid);
-    const others = list.filter(r => !mine(r)).length;
-    const n = merge(list);
-    if (server) { for (const r of list) if (mine(r)) pending[id(r.set, r.sid)] = recs[id(r.set, r.sid)]; persist(); flush(); }
-    emit();
-    return {n, others};
-  }
   setInterval(() => { if (Object.keys(pending).length) flush(); }, 30000);
   return {
-    connect, save, get, all, exportJSON, importFile, flush, api,
+    connect, save, get, all, flush, api,
     on(f) { listeners.push(f); },
     name() { return ls.get(NAME, '') || ''; },
-    setName(v) { ls.set(NAME, String(v || '').slice(0, 60)); emit(); },
     state() { return {status, server, pending: Object.keys(pending).length, err: lastErr, n: all().filter(r => r.set !== 'site').length}; },
   };
 })();
 
-// ---------------------------------------------------------------- header: nav, save status, feedback menu
+// ---------------------------------------------------------------- header: nav, save status
 function initHeader(active) {
   const h = document.getElementById('top');
   if (!h) return;
@@ -315,23 +290,8 @@ function initHeader(active) {
       ${CFG.eeApp ? `<a href="${esc(CFG.eeApp)}" target="_blank" rel="noopener">Change map ↗</a>` : ''}</nav>
     <div class="fbbar"><span id="fbstat" class="pill" role="status"></span>
       ${LOCAL && CFG.public ? '<span class="pill preview" title="Served by serve.py on gadi: changes here are not on the public site until publish.sh --push">Local preview</span>' : ''}
-      <details class="menu"><summary>Feedback</summary><div class="menubody">
-        <label>Your name (saved with each comment, optional)<input id="fbname" type="text" maxlength="60" autocomplete="name"></label>
-        <button type="button" id="fbexp">Export feedback (.json)</button>
-        <label class="file">Import feedback<input id="fbimp" type="file" accept=".json,.jsonl,application/json"></label>
-        <p class="hint" id="fbhint"></p>
-        <p class="hint">Questions about the map: <a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a></p></div></details></div>`;
-  const st = document.getElementById('fbstat'), hint = document.getElementById('fbhint');
-  const nm = document.getElementById('fbname');
-  nm.value = FB.name();
-  nm.addEventListener('change', () => FB.setName(nm.value.trim()));
-  document.getElementById('fbexp').addEventListener('click', () => FB.exportJSON());
-  document.getElementById('fbimp').addEventListener('change', async e => {
-    const f = e.target.files[0]; if (!f) return;
-    const r = await FB.importFile(f);
-    hint.textContent = `Imported ${r.n} new or newer comments.` + (r.others ? ` ${r.others} by other reviewers were left out (give their file to feedback.py).` : '');
-    e.target.value = '';
-  });
+    </div>`;
+  const st = document.getElementById('fbstat');
   const draw = () => {
     const s = FB.state();
     const txt = {server: `${s.n} reviewed · saved on the server`, local: `${s.n} reviewed · saved in this browser`,
@@ -340,10 +300,6 @@ function initHeader(active) {
     st.textContent = txt;
     st.className = 'pill ' + s.status;
     st.hidden = s.status === 'public' && !s.n;
-    hint.textContent = s.status === 'server' ? 'Each verdict and comment is written to the feedback file as you go.' :
-      s.status === 'public' ? 'Each verdict and comment is sent to the project as you go, and kept in this browser.' :
-      s.status === 'local' ? 'Not connected to serve.py: comments stay in this browser. Export them to send them on.' :
-      `Could not reach the server (${s.err}). Comments are kept here and sent when it is back.`;
   };
   FB.on(draw);
   draw();

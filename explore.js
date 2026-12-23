@@ -525,7 +525,9 @@
       const ctx = cv.getContext('2d'), [sx, sy] = at(i, l);
       cv.width = cv.height = px;
       ctx.imageSmoothingEnabled = false;
+      if (r.url) { ctx.save(); ctx.translate(0, px); ctx.scale(1, -1); }   // Earth Engine's frames start at the south edge
       ctx.drawImage(im, sx, sy, r.n, r.n, 0, 0, px, px);
+      if (r.url) ctx.restore();
       IMG.outlineMerc(ctx, info.rings, box, px, px, devicePixelRatio || 1, l ? '#fff' : null);
     };
     const fc = cstrip.querySelectorAll('.crow[data-l="c"] figure[data-i]'), fh = cstrip.querySelectorAll('.crow[data-l="h"] figure[data-i]');
